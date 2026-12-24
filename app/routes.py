@@ -1,0 +1,502 @@
+from datetime import date, timedelta
+
+from fastapi import APIRouter, Depends, HTTPException, Query, status
+from fastapi.security import OAuth2PasswordRequestForm
+from sqlalchemy import func, or_, select
+from sqlalchemy.exc import IntegrityError
+from sqlalchemy.orm import Session, joinedload
+
+from app.database import get_db
+from app.deps import get_current_user
+from app.models import APPLICATION_STATUSES, Application, Company, Job, Note, User
+from app.schemas import (
+    ApplicationIn,
+    ApplicationOut,
+    ApplicationPatch,
+    ApplicationStatus,
+    CompanyIn,
+    CompanyOut,
+    CompanyPatch,
+    JobIn,
+    JobOut,
+    JobPatch,
+    LoginIn,
+    NoteIn,
+    NoteOut,
+    NotePatch,
+    Page,
+    RegisterIn,
+    StatsOut,
+    TokenOut,
+    UserOut,
+)
+from app.security import create_access_token, hash_password, verify_password
+
+auth_router = APIRouter(prefix="/auth", tags=["auth"])
+companies_router = APIRouter(prefix="/companies", tags=["companies"])
+jobs_router = APIRouter(prefix="/jobs", tags=["jobs"])
+applications_router = APIRouter(prefix="/applications", tags=["applications"])
+notes_router = APIRouter(prefix="/notes", tags=["notes"])
+stats_router = APIRouter(tags=["stats"])
+
+
+def _page(items, total, skip, limit):
+    return {"items": items, "total": total, "skip": skip, "limit": limit}
+
+
+# ---------------------------------------------------------------- auth
+@auth_router.post("/register", response_model=TokenOut, status_code=201)
+def register(data: RegisterIn, db: Session = Depends(get_db)):
+    if db.scalar(select(User).where(User.email == data.email)):
+        raise HTTPException(409, "Email already registered")
+    user = User(
+        email=data.email,
+        password_hash=hash_password(data.password),
+        full_name=data.full_name,
+    )
+    db.add(user)
+    db.commit()
+    db.refresh(user)
+    return {
+        "access_token": create_access_token(user.id, user.email),
+        "user": user,
+    }
+
+
+def _authenticate(db: Session, email: str, password: str) -> User:
+    user = db.scalar(select(User).where(User.email == email.strip().lower()))
+    if user is None or not verify_password(password, user.password_hash):
+        raise HTTPException(
+            status.HTTP_401_UNAUTHORIZED,
+            "Invalid email or password",
+            headers={"WWW-Authenticate": "Bearer"},
+        )
+    return user
+
+
+@auth_router.post("/login", response_model=TokenOut)
+def login(data: LoginIn, db: Session = Depends(get_db)):
+    user = _authenticate(db, data.email, data.password)
+    return {
+        "access_token": create_access_token(user.id, user.email),
+        "user": user,
+    }
+
+
+@auth_router.post("/token", response_model=TokenOut)
+def login_form(
+    form: OAuth2PasswordRequestForm = Depends(), db: Session = Depends(get_db)
+):
+    """OAuth2 form login so Swagger UI Authorize works (username = email)."""
+    user = _authenticate(db, form.username, form.password)
+    return {
+        "access_token": create_access_token(user.id, user.email),
+        "user": user,
+    }
+
+
+@auth_router.get("/me", response_model=UserOut)
+def me(user: User = Depends(get_current_user)):
+    return user
+
+
+# ---------------------------------------------------------------- companies
+@companies_router.post("", response_model=CompanyOut, status_code=201)
+def create_company(
+    data: CompanyIn,
+    db: Session = Depends(get_db),
+    user: User = Depends(get_current_user),
+):
+    company = Company(**data.model_dump())
+    db.add(company)
+    try:
+        db.commit()
+    except IntegrityError:
+        db.rollback()
+        raise HTTPException(409, "Company with same name+location exists")
+    db.refresh(company)
+    return company
+
+
+@companies_router.get("", response_model=Page[CompanyOut])
+def list_companies(
+    q: str | None = None,
+    skip: int = Query(0, ge=0),
+    limit: int = Query(20, ge=1, le=100),
+    db: Session = Depends(get_db),
+    user: User = Depends(get_current_user),
+):
+    stmt = select(Company)
+    if q:
+        like = f"%{q}%"
+        stmt = stmt.where(
+            or_(Company.name.ilike(like), Company.location.ilike(like))
+        )
+    total = db.scalar(select(func.count()).select_from(stmt.subquery()))
+    items = db.scalars(
+        stmt.order_by(Company.id.desc()).offset(skip).limit(limit)
+    ).all()
+    return _page(items, total, skip, limit)
+
+
+def _get_company(db: Session, company_id: int) -> Company:
+    company = db.get(Company, company_id)
+    if company is None:
+        raise HTTPException(404, "Company not found")
+    return company
+
+
+@companies_router.get("/{company_id}", response_model=CompanyOut)
+def get_company(
+    company_id: int,
+    db: Session = Depends(get_db),
+    user: User = Depends(get_current_user),
+):
+    return _get_company(db, company_id)
+
+
+@companies_router.patch("/{company_id}", response_model=CompanyOut)
+def patch_company(
+    company_id: int,
+    data: CompanyPatch,
+    db: Session = Depends(get_db),
+    user: User = Depends(get_current_user),
+):
+    company = _get_company(db, company_id)
+    for key, value in data.model_dump(exclude_unset=True).items():
+        setattr(company, key, value)
+    try:
+        db.commit()
+    except IntegrityError:
+        db.rollback()
+        raise HTTPException(409, "Company with same name+location exists")
+    db.refresh(company)
+    return company
+
+
+@companies_router.delete("/{company_id}", status_code=204)
+def delete_company(
+    company_id: int,
+    db: Session = Depends(get_db),
+    user: User = Depends(get_current_user),
+):
+    db.delete(_get_company(db, company_id))
+    db.commit()
+
+
+# ---------------------------------------------------------------- jobs
+def _own_job(db: Session, job_id: int, user: User) -> Job:
+    job = db.scalar(
+        select(Job)
+        .options(joinedload(Job.company))
+        .where(Job.id == job_id, Job.user_id == user.id)
+    )
+    if job is None:
+        raise HTTPException(404, "Job not found")
+    return job
+
+
+@jobs_router.post("", response_model=JobOut, status_code=201)
+def create_job(
+    data: JobIn,
+    db: Session = Depends(get_db),
+    user: User = Depends(get_current_user),
+):
+    if data.company_id is not None:
+        _get_company(db, data.company_id)
+    job = Job(user_id=user.id, **data.model_dump())
+    db.add(job)
+    db.commit()
+    db.refresh(job)
+    return _own_job(db, job.id, user)
+
+
+@jobs_router.get("", response_model=Page[JobOut])
+def list_jobs(
+    q: str | None = None,
+    company_id: int | None = None,
+    status_filter: ApplicationStatus | None = Query(None, alias="status"),
+    skip: int = Query(0, ge=0),
+    limit: int = Query(20, ge=1, le=100),
+    db: Session = Depends(get_db),
+    user: User = Depends(get_current_user),
+):
+    stmt = (
+        select(Job)
+        .options(joinedload(Job.company))
+        .where(Job.user_id == user.id)
+    )
+    if q:
+        like = f"%{q}%"
+        stmt = stmt.outerjoin(Company, Job.company_id == Company.id).where(
+            or_(
+                Job.title.ilike(like),
+                Job.location.ilike(like),
+                Company.name.ilike(like),
+            )
+        )
+    if company_id is not None:
+        stmt = stmt.where(Job.company_id == company_id)
+    if status_filter is not None:
+        stmt = stmt.join(Application, Application.job_id == Job.id).where(
+            Application.status == status_filter.value
+        )
+    total = db.scalar(
+        select(func.count()).select_from(stmt.order_by(None).subquery())
+    )
+    items = db.scalars(
+        stmt.order_by(Job.id.desc()).offset(skip).limit(limit)
+    ).unique().all()
+    return _page(items, total, skip, limit)
+
+
+@jobs_router.get("/{job_id}", response_model=JobOut)
+def get_job(
+    job_id: int,
+    db: Session = Depends(get_db),
+    user: User = Depends(get_current_user),
+):
+    return _own_job(db, job_id, user)
+
+
+@jobs_router.patch("/{job_id}", response_model=JobOut)
+def patch_job(
+    job_id: int,
+    data: JobPatch,
+    db: Session = Depends(get_db),
+    user: User = Depends(get_current_user),
+):
+    job = _own_job(db, job_id, user)
+    updates = data.model_dump(exclude_unset=True)
+    if updates.get("company_id") is not None:
+        _get_company(db, updates["company_id"])
+    for key, value in updates.items():
+        setattr(job, key, value)
+    if (
+        job.salary_min is not None
+        and job.salary_max is not None
+        and job.salary_max < job.salary_min
+    ):
+        raise HTTPException(422, "salary_max must be >= salary_min")
+    db.commit()
+    return _own_job(db, job_id, user)
+
+
+@jobs_router.delete("/{job_id}", status_code=204)
+def delete_job(
+    job_id: int,
+    db: Session = Depends(get_db),
+    user: User = Depends(get_current_user),
+):
+    db.delete(_own_job(db, job_id, user))
+    db.commit()
+
+
+# ---------------------------------------------------------------- applications
+def _own_application(db: Session, application_id: int, user: User) -> Application:
+    application = db.scalar(
+        select(Application)
+        .options(joinedload(Application.job).joinedload(Job.company))
+        .join(Job, Application.job_id == Job.id)
+        .where(Application.id == application_id, Job.user_id == user.id)
+    )
+    if application is None:
+        raise HTTPException(404, "Application not found")
+    return application
+
+
+@applications_router.post("", response_model=ApplicationOut, status_code=201)
+def create_application(
+    data: ApplicationIn,
+    db: Session = Depends(get_db),
+    user: User = Depends(get_current_user),
+):
+    _own_job(db, data.job_id, user)
+    application = Application(
+        job_id=data.job_id,
+        status=data.status.value,
+        applied_at=data.applied_at,
+        next_step=data.next_step,
+    )
+    db.add(application)
+    try:
+        db.commit()
+    except IntegrityError:
+        db.rollback()
+        raise HTTPException(409, "Application already exists for this job")
+    return _own_application(db, application.id, user)
+
+
+@applications_router.get("", response_model=Page[ApplicationOut])
+def list_applications(
+    q: str | None = None,
+    status_filter: ApplicationStatus | None = Query(None, alias="status"),
+    skip: int = Query(0, ge=0),
+    limit: int = Query(20, ge=1, le=100),
+    db: Session = Depends(get_db),
+    user: User = Depends(get_current_user),
+):
+    stmt = (
+        select(Application)
+        .options(joinedload(Application.job).joinedload(Job.company))
+        .join(Job, Application.job_id == Job.id)
+        .where(Job.user_id == user.id)
+    )
+    if status_filter is not None:
+        stmt = stmt.where(Application.status == status_filter.value)
+    if q:
+        like = f"%{q}%"
+        stmt = stmt.outerjoin(Company, Job.company_id == Company.id).where(
+            or_(Job.title.ilike(like), Company.name.ilike(like))
+        )
+    total = db.scalar(
+        select(func.count()).select_from(stmt.order_by(None).subquery())
+    )
+    items = db.scalars(
+        stmt.order_by(Application.id.desc()).offset(skip).limit(limit)
+    ).unique().all()
+    return _page(items, total, skip, limit)
+
+
+@applications_router.get("/{application_id}", response_model=ApplicationOut)
+def get_application(
+    application_id: int,
+    db: Session = Depends(get_db),
+    user: User = Depends(get_current_user),
+):
+    return _own_application(db, application_id, user)
+
+
+@applications_router.patch("/{application_id}", response_model=ApplicationOut)
+def patch_application(
+    application_id: int,
+    data: ApplicationPatch,
+    db: Session = Depends(get_db),
+    user: User = Depends(get_current_user),
+):
+    application = _own_application(db, application_id, user)
+    updates = data.model_dump(exclude_unset=True)
+    if "status" in updates and updates["status"] is not None:
+        updates["status"] = updates["status"].value
+    for key, value in updates.items():
+        setattr(application, key, value)
+    db.commit()
+    return _own_application(db, application_id, user)
+
+
+@applications_router.delete("/{application_id}", status_code=204)
+def delete_application(
+    application_id: int,
+    db: Session = Depends(get_db),
+    user: User = Depends(get_current_user),
+):
+    db.delete(_own_application(db, application_id, user))
+    db.commit()
+
+
+# ---------------------------------------------------------------- notes
+@applications_router.post(
+    "/{application_id}/notes", response_model=NoteOut, status_code=201
+)
+def create_note(
+    application_id: int,
+    data: NoteIn,
+    db: Session = Depends(get_db),
+    user: User = Depends(get_current_user),
+):
+    _own_application(db, application_id, user)
+    note = Note(application_id=application_id, body=data.body)
+    db.add(note)
+    db.commit()
+    db.refresh(note)
+    return note
+
+
+@applications_router.get("/{application_id}/notes", response_model=Page[NoteOut])
+def list_notes(
+    application_id: int,
+    skip: int = Query(0, ge=0),
+    limit: int = Query(20, ge=1, le=100),
+    db: Session = Depends(get_db),
+    user: User = Depends(get_current_user),
+):
+    _own_application(db, application_id, user)
+    stmt = select(Note).where(Note.application_id == application_id)
+    total = db.scalar(select(func.count()).select_from(stmt.subquery()))
+    items = db.scalars(
+        stmt.order_by(Note.id.desc()).offset(skip).limit(limit)
+    ).all()
+    return _page(items, total, skip, limit)
+
+
+def _own_note(db: Session, note_id: int, user: User) -> Note:
+    note = db.scalar(
+        select(Note)
+        .join(Application, Note.application_id == Application.id)
+        .join(Job, Application.job_id == Job.id)
+        .where(Note.id == note_id, Job.user_id == user.id)
+    )
+    if note is None:
+        raise HTTPException(404, "Note not found")
+    return note
+
+
+@notes_router.patch("/{note_id}", response_model=NoteOut)
+def patch_note(
+    note_id: int,
+    data: NotePatch,
+    db: Session = Depends(get_db),
+    user: User = Depends(get_current_user),
+):
+    note = _own_note(db, note_id, user)
+    note.body = data.body
+    db.commit()
+    db.refresh(note)
+    return note
+
+
+@notes_router.delete("/{note_id}", status_code=204)
+def delete_note(
+    note_id: int,
+    db: Session = Depends(get_db),
+    user: User = Depends(get_current_user),
+):
+    db.delete(_own_note(db, note_id, user))
+    db.commit()
+
+
+# ---------------------------------------------------------------- stats
+@stats_router.get("/stats", response_model=StatsOut)
+def stats(
+    db: Session = Depends(get_db), user: User = Depends(get_current_user)
+):
+    total_jobs = db.scalar(
+        select(func.count()).select_from(Job).where(Job.user_id == user.id)
+    )
+    total_companies = db.scalar(select(func.count()).select_from(Company))
+    rows = db.execute(
+        select(Application.status, func.count())
+        .join(Job, Application.job_id == Job.id)
+        .where(Job.user_id == user.id)
+        .group_by(Application.status)
+    ).all()
+    by_status = {s: 0 for s in APPLICATION_STATUSES}
+    for status_name, count in rows:
+        by_status[status_name] = count
+    today = date.today()
+    upcoming = db.scalar(
+        select(func.count())
+        .select_from(Job)
+        .where(
+            Job.user_id == user.id,
+            Job.deadline >= today,
+            Job.deadline <= today + timedelta(days=7),
+        )
+    )
+    return {
+        "total_jobs": total_jobs,
+        "total_companies": total_companies,
+        "total_applications": sum(by_status.values()),
+        "by_status": by_status,
+        "upcoming_deadlines_7d": upcoming,
+    }

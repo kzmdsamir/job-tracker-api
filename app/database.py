@@ -120,6 +120,19 @@ if DATABASE_URL:
         _engine_error = classify_db_error(exc)
 
 
+def get_db():
+    """FastAPI dependency: one SQLAlchemy session per request."""
+    if SessionLocal is None:
+        from fastapi import HTTPException
+
+        raise HTTPException(status_code=503, detail="Database not configured")
+    db = SessionLocal()
+    try:
+        yield db
+    finally:
+        db.close()
+
+
 def check_database() -> dict:
     if not DATABASE_URL:
         return {"database": "not_configured", "detail": "DATABASE_URL env is empty"}
