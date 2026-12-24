@@ -94,3 +94,23 @@ How it works:
 ## Reports
 
 Live test reports: [docs/reports/](docs/reports/README.md)
+
+## Day 6 - Frontend dashboard (v0.6.0)
+
+Next.js (App Router, TypeScript) dashboard in `frontend/`:
+login/register, stats, pipeline counts, companies CRUD, jobs CRUD,
+search/filter (text, status, company), mark applied, application
+pipeline status update, delete.
+
+```bash
+cd frontend
+cp .env.example .env.local   # NEXT_PUBLIC_API_URL, default Render API
+npm install
+npm run dev                  # http://localhost:3000
+npm run build                # production build check
+```
+
+Backend CORS: localhost:3000 by default, any `https://*.vercel.app`,
+extra origins via `CORS_ORIGINS` env (comma-separated).
+Screenshot: `docs/reports/day6-frontend-login.png`.
+Frontend deploy (Vercel) pending; API live on Render.

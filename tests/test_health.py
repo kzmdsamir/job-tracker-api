@@ -24,3 +24,16 @@ def test_db_health_not_configured(monkeypatch):
     response = client.get("/health/db")
     assert response.status_code == 200
     assert response.json()["database"] in ("not_configured", "ok", "error")
+
+def test_cors_allows_local_frontend_and_vercel():
+    for origin in ("http://localhost:3000", "https://job-tracker-frontend.vercel.app"):
+        response = client.options(
+            "/jobs",
+            headers={
+                "Origin": origin,
+                "Access-Control-Request-Method": "GET",
+                "Access-Control-Request-Headers": "authorization",
+            },
+        )
+        assert response.status_code == 200
+        assert response.headers["access-control-allow-origin"] == origin

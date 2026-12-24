@@ -1,0 +1,12 @@
+*{box-sizing:border-box}body{margin:0;font-family:Inter,ui-sans-serif,system-ui,-apple-system,Segoe UI,Roboto,Arial,sans-serif;background:#f6f7fb;color:#172033}
+a{color:#2563eb}button,input,select,textarea{font:inherit}
+.wrap{max-width:1180px;margin:0 auto;padding:28px 18px 56px}.top{display:flex;justify-content:space-between;gap:16px;align-items:center;margin-bottom:22px}
+.brand{font-size:28px;font-weight:800;letter-spacing:-.03em}.sub{color:#64748b;margin-top:4px}.card{background:#fff;border:1px solid #e5e7eb;border-radius:18px;padding:20px;box-shadow:0 8px 30px rgba(15,23,42,.05)}
+.grid{display:grid;gap:16px}.stats{grid-template-columns:repeat(auto-fit,minmax(170px,1fr))}.two{grid-template-columns:repeat(auto-fit,minmax(320px,1fr))}
+.stat b{font-size:32px;display:block}.muted{color:#64748b}.row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}.between{justify-content:space-between}
+input,select,textarea{width:100%;padding:11px 12px;border:1px solid #cbd5e1;border-radius:11px;background:#fff}label{font-size:13px;font-weight:650;color:#475569;display:grid;gap:6px}
+.btn{border:0;border-radius:11px;padding:11px 16px;background:#2563eb;color:#fff;font-weight:750;cursor:pointer}.btn.secondary{background:#e2e8f0;color:#172033}.btn.danger{background:#fee2e2;color:#991b1b}.btn.small{padding:7px 10px;font-size:13px}.btn:disabled{opacity:.55;cursor:not-allowed}
+.badge{display:inline-flex;padding:4px 9px;border-radius:999px;background:#dbeafe;color:#1d4ed8;font-size:12px;font-weight:750;text-transform:capitalize}.badge.offer,.badge.accepted{background:#dcfce7;color:#166534}.badge.rejected{background:#fee2e2;color:#991b1b}.badge.interview{background:#fef3c7;color:#92400e}
+.item{border-top:1px solid #eef2f7;padding:14px 0}.item:first-of-type{border-top:0}.title{font-weight:800}.error{background:#fef2f2;color:#991b1b;border:1px solid #fecaca;padding:12px;border-radius:12px}.ok{background:#f0fdf4;color:#166534;border:1px solid #bbf7d0;padding:12px;border-radius:12px}
+.auth{max-width:460px;margin:8vh auto}.pipeline{display:grid;grid-template-columns:repeat(auto-fit,minmax(135px,1fr));gap:10px}.pipe{background:#f8fafc;border:1px solid #e2e8f0;border-radius:14px;padding:14px;text-align:center}.pipe b{font-size:24px;display:block}
+@media(max-width:640px){.top{align-items:flex-start;flex-direction:column}.brand{font-size:24px}}
