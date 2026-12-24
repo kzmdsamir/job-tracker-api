@@ -105,15 +105,21 @@ export default function Home() {
   }, []);
   useEffect(() => {
     if (!token) return;
-    const check = () => {
-      if (window.location.hash === "#add-job" && !drawerOpen) {
-        setDrawerInitial(EMPTY_JOB_FORM); setEditingJobId(null); setDrawerOpen(true);
+    const syncFromHash = () => {
+      const hash = window.location.hash.replace("#", "");
+      if (hash === "add-job") {
+        setDrawerOpen((open) => { if (!open) { setDrawerInitial(EMPTY_JOB_FORM); setEditingJobId(null); } return true; });
+      } else {
+        setDrawerOpen(false); setEditingJobId(null);
+        if (NAV.some((n) => n.id === hash)) { setView(hash as View); window.scrollTo({ top: 0 }); }
+        else if (!hash) { setView("pipeline"); window.scrollTo({ top: 0 }); }
       }
     };
-    check();
-    window.addEventListener("hashchange", check);
-    return () => window.removeEventListener("hashchange", check);
-  }, [token, drawerOpen]);
+    syncFromHash();
+    window.addEventListener("hashchange", syncFromHash);
+    window.addEventListener("popstate", syncFromHash);
+    return () => { window.removeEventListener("hashchange", syncFromHash); window.removeEventListener("popstate", syncFromHash); };
+  }, [token]);
 
   const goView = (v: View) => { setView(v); history.pushState(null, "", `#${v}`); window.scrollTo({ top: 0 }); };
 
@@ -417,6 +423,8 @@ export default function Home() {
     if (jobSort === "deadline") return [...list].sort(byDeadline);
     if (jobSort === "title") return [...list].sort((a, b) => a.title.localeCompare(b.title));
     if (jobSort === "company") return [...list].sort((a, b) => (a.company?.name || "").localeCompare(b.company?.name || ""));
+    if (jobSort === "applied") return [...list].sort((a, b) => (appByJob.get(b.id)?.applied_at || "").localeCompare(appByJob.get(a.id)?.applied_at || ""));
+    if (jobSort === "updated") return [...list].sort((a, b) => (appByJob.get(b.id)?.updated_at || b.created_at).localeCompare(appByJob.get(a.id)?.updated_at || a.created_at));
     return [...list].sort((a, b) => b.id - a.id);
   }, [jobs, matches, appByJob, jobSort]);
   const filteredCompanies = useMemo(() => {
@@ -532,7 +540,7 @@ export default function Home() {
                 <button type="button" className="btn quiet" onClick={exportData} aria-label="Export data as JSON">
                   <Icon d={icons.download} /><span className="hideMobile">Export</span>
                 </button>
-                <button type="button" className="btn quiet" onClick={() => importRef.current?.click()} aria-label="Import data from JSON">
+                <button type="button" className="btn quiet" onClick={() => importRef.current?.click()} aria-label="Import JSON" title="Import JSON">
                   <Icon d={icons.upload} /><span className="hideMobile">Import</span>
                 </button>
                 <input ref={importRef} type="file" accept="application/json" className="srOnly" aria-label="Import file"
@@ -658,13 +666,15 @@ export default function Home() {
               </div>
             </div>
             <div className="toolbarWrap">
-              <PipelineToolbar filters={filters} setFilters={setFilters} companies={companies} view={boardView} setView={setBoardView} showToggle={false} />
+              <PipelineToolbar filters={filters} setFilters={setFilters} companies={companies} view={boardView} setView={setBoardView} showViewToggle={false} />
               <label className="filterPill sortPill"><span className="srOnly">Sort jobs</span>
                 <select aria-label="Sort jobs" value={jobSort} onChange={(e) => setJobSort(e.target.value)}>
                   <option value="newest">Sort: Newest</option>
                   <option value="deadline">Sort: Deadline</option>
                   <option value="title">Sort: Role A–Z</option>
                   <option value="company">Sort: Company A–Z</option>
+                  <option value="applied">Sort: Newest applied</option>
+                  <option value="updated">Sort: Recently updated</option>
                 </select>
               </label>
             </div>
@@ -750,7 +760,7 @@ export default function Home() {
                       <b>{c.name}</b>
                       <small>{c.location || "No location"}</small>
                       <div className="chipRow">
-                        <span className="chip"><span className="mono">{applications.filter((a) => !["rejected","accepted"].includes(a.status) && companyJobs.some((j) => j.id === a.job_id)).length}</span>&nbsp;active</span>
+                        <span className="chip"><span className="mono">{applications.filter((a) => !["rejected","accepted"].includes(a.status) && companyJobs.some((j) => j.id === a.job_id)).length}</span>&nbsp;active · <span className="mono">{companyJobs.length}</span>&nbsp;total</span>
                         {stageCounts.map(({ st, n }) => <span className={`pill st-${st}`} key={st}><span className="dot" aria-hidden="true" /><span className="mono">{n}</span>&nbsp;{STAGE_LABEL[st]}</span>)}
                       </div>
                       <div className="rowActions">

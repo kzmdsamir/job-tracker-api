@@ -34,6 +34,8 @@ h1{font-size:22px} h2{font-size:16px} h3{font-size:14px;line-height:1.35}
 .mono{font-family:"JetBrains Mono",ui-monospace,monospace;font-variant-numeric:tabular-nums;font-size:.92em}
 .srOnly{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
 :focus-visible{outline:2px solid var(--accent);outline-offset:2px;border-radius:4px}
+button{cursor:pointer}
+button:disabled{cursor:not-allowed;opacity:.55}
 
 /* Buttons & controls */
 .btn{display:inline-flex;align-items:center;justify-content:center;gap:7px;border:1px solid transparent;
@@ -159,6 +161,11 @@ html[data-theme="dark"] .pill.st-rejected{background:#4C0519;color:#FDA4AF}
 .kpi.good .kpiValue{color:var(--offer)}
 html[data-theme="dark"] .kpi.warn{background:#2A1D05;border-color:#713F12}
 html[data-theme="dark"] .kpi.warn .kpiValue{color:#FCD34D}
+.kpi.danger{border-color:#FECDD3;background:#FFF1F2}
+.kpi.danger .kpiValue{color:#BE123C}
+.kpi.danger .kpiHint{color:#BE123C;font-weight:650}
+html[data-theme="dark"] .kpi.danger{background:#2A0A12;border-color:#881337}
+html[data-theme="dark"] .kpi.danger .kpiValue,html[data-theme="dark"] .kpi.danger .kpiHint{color:#FDA4AF}
 
 /* Toolbar */
 .toolbar{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:16px}
@@ -189,7 +196,7 @@ html[data-theme="dark"] .kpi.warn .kpiValue{color:#FCD34D}
 .kanban::-webkit-scrollbar-thumb{background:var(--border);border-radius:9999px}
 .column{background:var(--surface-2);border:1px solid var(--border);border-radius:var(--r-col);
   padding:10px;display:flex;flex-direction:column;gap:10px;min-height:180px;transition:border-color .15s,background .15s;
-  width:300px;flex:0 0 300px;min-width:0}
+  width:310px;flex:0 0 310px;min-width:0}
 @media (min-width:1280px){.column{width:320px;flex-basis:320px}}
 .column.dropOver{border-color:var(--accent);background:var(--accent-soft)}
 .colHead{display:flex;align-items:center;gap:8px;padding:2px 4px}
@@ -379,7 +386,8 @@ tbody tr{transition:background .12s} tbody tr:hover{background:var(--surface-2)}
     position:sticky;top:0;z-index:50;padding:10px 16px;background:var(--frost);
     backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);border-bottom:1px solid var(--border)}
   .mobileBarActions{display:flex;align-items:center;gap:8px}
-  .main{padding:18px 16px calc(7rem + env(safe-area-inset-bottom))}
+  .main{padding:18px 16px calc(104px + env(safe-area-inset-bottom, 0px))}
+  .kbd{display:none}
   .hideMobile{display:none}
   .kpiStrip{grid-template-columns:1fr 1fr;gap:10px}
   .kpi{padding:12px}.kpiValue{font-size:22px}
@@ -396,7 +404,7 @@ tbody tr{transition:background .12s} tbody tr:hover{background:var(--surface-2)}
     color:var(--text-2);cursor:pointer;min-height:40px}
   .stageJumpPill.active{background:var(--accent-soft);border-color:var(--accent);color:var(--accent)}
   .kanban{scroll-snap-type:x mandatory;margin:0 -16px;padding:0 16px 14px;scroll-padding-left:16px;gap:12px}
-  .column{width:84vw;max-width:340px;flex:0 0 84vw;scroll-snap-align:center}
+  .column{width:min(84vw,340px);flex:0 0 min(84vw,340px);scroll-snap-align:center}
   .jobCard{cursor:default}
   .bottomNav{display:grid;grid-template-columns:repeat(4,1fr);position:fixed;left:12px;right:12px;
     bottom:calc(12px + env(safe-area-inset-bottom));z-index:50;
