@@ -1,7 +1,7 @@
 "use client";
 import { ReactNode, useEffect, useRef, useState } from "react";
 import { STATUSES, Status } from "../lib/api";
-import { STAGE_LABEL } from "../lib/utils";
+import { STAGE_LABEL, deadlineInfo } from "../lib/utils";
 
 export function Icon({ d, size = 16 }: { d: string; size?: number }) {
   return (
@@ -30,6 +30,8 @@ export const icons = {
   moon: "M21 12.8A9 9 0 1 1 11.2 3 7 7 0 0 0 21 12.8z",
   filter: "M4 5h16M7 12h10M10 19h4",
   download: "M12 3v12M7 10l5 5 5-5M4 21h16",
+  upload: "M12 15V3M7 8l5-5 5 5M4 21h16",
+  globe: "M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM3 12h18M12 3c2.5 2.6 3.8 5.7 3.8 9S14.5 18.4 12 21c-2.5-2.6-3.8-5.7-3.8-9S9.5 5.6 12 3z",
   external: "M14 4h6v6M20 4L10 14M20 14v6H4V4h6",
   check: "M4 12.5l5 5L20 6.5",
   trash: "M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13",
@@ -139,6 +141,11 @@ export function ConfirmDialog({ title, body, confirmLabel, onCancel, onConfirm }
       </div>
     </div>
   );
+}
+
+export function DeadlineBadge({ iso }: { iso: string }) {
+  const info = deadlineInfo(iso);
+  return <span className={`deadlineBadge ${info.tone}`}><Icon d={icons.clock} size={11} />{info.label}</span>;
 }
 
 export function Spinner() { return <span className="spinner" aria-hidden="true" />; }

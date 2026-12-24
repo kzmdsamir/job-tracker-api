@@ -8,9 +8,9 @@ import { Icon, icons } from "./ui";
 export interface Filters { q: string; status: string; company: string; workMode: string; deadline: string }
 export const EMPTY_FILTERS: Filters = { q: "", status: "", company: "", workMode: "", deadline: "" };
 
-export default function PipelineToolbar({ filters, setFilters, companies, view, setView }: {
+export default function PipelineToolbar({ filters, setFilters, companies, view, setView, showToggle = true }: {
   filters: Filters; setFilters: (f: Filters) => void; companies: Company[];
-  view: "board" | "list"; setView: (v: "board" | "list") => void;
+  view: "board" | "list"; setView: (v: "board" | "list") => void; showToggle?: boolean;
 }) {
   const [localQ, setLocalQ] = useState(filters.q);
   const [showFilters, setShowFilters] = useState(false);
@@ -90,10 +90,10 @@ export default function PipelineToolbar({ filters, setFilters, companies, view, 
         {activeCount > 0 && <span className="countBadge mono">{activeCount}</span>}
       </button>
       <div className={`filterRow ${showFilters ? "open" : ""}`}>{filterControls}</div>
-      <div className="toggle" role="group" aria-label="View">
+      {showToggle && <div className="toggle" role="group" aria-label="View">
         <button type="button" className={view === "board" ? "active" : ""} aria-pressed={view === "board"} onClick={() => setView("board")}>Board</button>
         <button type="button" className={view === "list" ? "active" : ""} aria-pressed={view === "list"} onClick={() => setView("list")}>List</button>
-      </div>
+      </div>}
     </section>
   );
 }

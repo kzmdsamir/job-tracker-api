@@ -5,6 +5,7 @@ Naming: `YYYY-MM-DD-<topic>-report.md`, newest first.
 
 | Date | Report | Result |
 |---|---|---|
+| 2026-12-24 | [Design Round 2 QA](2026-12-24-design-round2-qa-report.md) | Surgical responsive repair, 64-combo viewport QA, 0 overflow |
 | 2026-12-24 | [Design v3 Principal](2026-12-24-design-v3-principal-report.md) | Linear+Huntr system, light/dark, KPI/toolbar/kanban/drawer, interaction-tested |
 | 2026-12-24 | [Design v2 Cook](2026-12-24-design-v2-cook-report.md) | Cook loop, critic 5.2/10, round 4 fixes, build + stills |
 | 2026-12-24 | [Design redesign](2026-12-24-design-redesign-report.md) | SaaS shell, kanban, build + screenshots |

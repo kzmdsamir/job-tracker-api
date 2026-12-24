@@ -1,7 +1,7 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
 import type { Application, Status } from "../lib/api";
-import { JobExtras, deadlineInfo, extractTech, fmtDateShort, fmtSalary, hashHue, inferWorkMode } from "../lib/utils";
+import { JobExtras, deadlineInfo, extractTech, fmtDateShort, fmtSalary, hashHue, companyInitials, inferWorkMode } from "../lib/utils";
 import { Icon, StatusPillSelect, icons } from "./ui";
 
 export interface CardActions {
@@ -41,7 +41,7 @@ export default function JobCard({ app, extras, actions, dragging, onDragStart, o
       onDragEnd={onDragEnd} aria-label={`${job?.title || "Job"} at ${companyName}`}>
       <div className="cardTop">
         <span className="monogram" style={{ background: `hsl(${hue} 65% 90%)`, color: `hsl(${hue} 55% 32%)` }} aria-hidden="true">
-          {companyName.replace(/[^A-Za-z]/g, "").slice(0, 2).toUpperCase() || "J"}
+          {companyInitials(companyName)}
         </span>
         <div className="cardTitles">
           <h3>{job?.title || `Job #${app.job_id}`}</h3>
@@ -66,7 +66,7 @@ export default function JobCard({ app, extras, actions, dragging, onDragStart, o
       {(job?.location || workMode || salary || tech.length > 0) && (
         <div className="chipRow">
           {job?.location && <span className="chip"><Icon d={icons.pin} size={11} />{job.location}</span>}
-          {workMode && <span className="chip">{workMode}</span>}
+          {workMode && workMode.toLowerCase() !== (job?.location || "").toLowerCase() && <span className="chip">{workMode}</span>}
           {tech.slice(0, 3).map((t) => <span className="chip tech" key={t}>{t}</span>)}
           {tech.length > 3 && <span className="chip tech">+{tech.length - 3}</span>}
           {salary && <span className="chip mono">{salary}</span>}

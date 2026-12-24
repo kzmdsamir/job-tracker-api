@@ -3,9 +3,9 @@ import { FormEvent, useCallback, useEffect, useMemo, useRef, useState } from "re
 import { Application, Company, Job, Page, STATUSES, Stats, Status, User, api } from "../lib/api";
 import {
   JobExtras, NEXT_STAGE, STAGE_LABEL, deadlineInfo, fmtDate, fmtSalary, hashHue,
-  inferWorkMode, loadExtras, relDays, saveExtras, todayISO,
+  companyInitials, inferWorkMode, loadExtras, relDays, saveExtras, todayISO,
 } from "../lib/utils";
-import { ConfirmDialog, EmptyState, Icon, SkeletonBoard, Spinner, StatusPill, StatusPillSelect, Toast, Toasts, icons } from "../components/ui";
+import { ConfirmDialog, DeadlineBadge, EmptyState, Icon, SkeletonBoard, Spinner, StatusPill, StatusPillSelect, Toast, Toasts, icons } from "../components/ui";
 import KpiStrip from "../components/KpiStrip";
 import PipelineToolbar, { EMPTY_FILTERS, Filters } from "../components/PipelineToolbar";
 import JobCard from "../components/JobCard";
@@ -47,6 +47,12 @@ export default function Home() {
   const [toasts, setToasts] = useState<Toast[]>([]);
   const [dragId, setDragId] = useState<number | null>(null);
   const [collapsed, setCollapsed] = useState(false);
+  const [companyQ, setCompanyQ] = useState("");
+  const [appQ, setAppQ] = useState("");
+  const [appStatus, setAppStatus] = useState("");
+  const [jobSort, setJobSort] = useState("newest");
+  const [activeStage, setActiveStage] = useState<Status>("saved");
+  const boardRef = useRef<HTMLDivElement>(null);
   const [theme, setTheme] = useState<"light" | "dark">("light");
   const toastId = useRef(0);
   const importRef = useRef<HTMLInputElement>(null);
@@ -405,7 +411,24 @@ export default function Home() {
   }, [filters, extras]);
 
   const filteredApps = useMemo(() => applications.filter((a) => matches(a.job, a.status)), [applications, matches]);
-  const filteredJobs = useMemo(() => jobs.filter((j) => matches(j, appByJob.get(j.id)?.status)), [jobs, matches, appByJob]);
+  const filteredJobs = useMemo(() => {
+    const list = jobs.filter((j) => matches(j, appByJob.get(j.id)?.status));
+    const byDeadline = (a: Job, b: Job) => (a.deadline || "9999").localeCompare(b.deadline || "9999");
+    if (jobSort === "deadline") return [...list].sort(byDeadline);
+    if (jobSort === "title") return [...list].sort((a, b) => a.title.localeCompare(b.title));
+    if (jobSort === "company") return [...list].sort((a, b) => (a.company?.name || "").localeCompare(b.company?.name || ""));
+    return [...list].sort((a, b) => b.id - a.id);
+  }, [jobs, matches, appByJob, jobSort]);
+  const filteredCompanies = useMemo(() => {
+    const q = companyQ.trim().toLowerCase();
+    return q ? companies.filter((c) => `${c.name} ${c.location || ""}`.toLowerCase().includes(q)) : companies;
+  }, [companies, companyQ]);
+  const filteredApplications = useMemo(() => {
+    const q = appQ.trim().toLowerCase();
+    return applications.filter((a) =>
+      (!appStatus || a.status === appStatus) &&
+      (!q || `${a.job?.title || ""} ${a.job?.company?.name || ""} ${a.job?.location || ""}`.toLowerCase().includes(q)));
+  }, [applications, appQ, appStatus]);
 
   if (!booted) return <main className="authShell"><div className="authPanel"><p className="sub">Loading...</p></div></main>;
 
@@ -490,7 +513,7 @@ export default function Home() {
       </aside>
 
       <header className="mobileBar">
-        <div className="brandRow"><span className="logoMark">JT</span><b>{NAV.find((n) => n.id === view)?.label}</b></div>
+        <div className="brandRow"><span className="logoMark">JT</span><b>Job Tracker</b></div>
         <div className="mobileBarActions">
           <button type="button" className="iconBtn" aria-label="Toggle theme" onClick={toggleTheme}><Icon d={theme === "light" ? icons.moon : icons.sun} /></button>
           <button type="button" className="btn primary small" onClick={() => openDrawer(EMPTY_JOB_FORM, null)}><Icon d={icons.plus} size={14} />Add job</button>
@@ -510,7 +533,7 @@ export default function Home() {
                   <Icon d={icons.download} /><span className="hideMobile">Export</span>
                 </button>
                 <button type="button" className="btn quiet" onClick={() => importRef.current?.click()} aria-label="Import data from JSON">
-                  <Icon d={icons.plus} /><span className="hideMobile">Import</span>
+                  <Icon d={icons.upload} /><span className="hideMobile">Import</span>
                 </button>
                 <input ref={importRef} type="file" accept="application/json" className="srOnly" aria-label="Import file"
                   onChange={(e) => { const f = e.target.files?.[0]; if (f) void importData(f); e.target.value = ""; }} />
@@ -529,14 +552,24 @@ export default function Home() {
                   {STATUSES.map((s) => {
                     const n = filteredApps.filter((a) => a.status === s).length;
                     return (
-                      <button key={s} type="button" className="stageJumpPill"
-                        onClick={() => document.querySelector(`.column[data-status="${s}"]`)?.scrollIntoView({ behavior: "smooth", inline: "start", block: "nearest" })}>
+                      <button key={s} type="button" className={`stageJumpPill ${activeStage === s ? "active" : ""}`}
+                        aria-pressed={activeStage === s}
+                        onClick={() => { setActiveStage(s); document.querySelector(`.column[data-status="${s}"]`)?.scrollIntoView({ behavior: "smooth", inline: "start", block: "nearest" }); }}>
                         <span className={`dot st-${s}`} />{STAGE_LABEL[s]} <span className="mono">{n}</span>
                       </button>
                     );
                   })}
                 </div>
-                <div className="kanban" aria-label="Application board">
+                <div className="kanban" aria-label="Application board" ref={boardRef}
+                  onScroll={() => {
+                    const board = boardRef.current; if (!board) return;
+                    let best: Status = activeStage; let bestDist = Infinity;
+                    board.querySelectorAll<HTMLElement>(".column").forEach((col) => {
+                      const dist = Math.abs(col.offsetLeft - board.scrollLeft - 16);
+                      if (dist < bestDist) { bestDist = dist; best = col.dataset.status as Status; }
+                    });
+                    if (best !== activeStage) setActiveStage(best);
+                  }}>
                   {STATUSES.map((status) => {
                     const cards = filteredApps.filter((a) => a.status === status);
                     return (
@@ -562,31 +595,56 @@ export default function Home() {
                 )}
               </>
             ) : (
-              <div className="tableWrap">
+              <>
+              <div className="tableWrap listTable">
                 <table>
-                  <thead><tr><th>Role</th><th>Company</th><th>Status</th><th>Applied</th><th>Deadline</th><th>Next step</th><th aria-label="Actions" /></tr></thead>
+                  <colgroup><col className="colRole" /><col className="colStatus" /><col className="colDate" /><col className="colDate" /><col className="colNext" /><col className="colActions" /></colgroup>
+                  <thead><tr><th>Role &amp; Company</th><th>Status</th><th>Applied</th><th>Deadline</th><th>Next Step</th><th aria-label="Actions" /></tr></thead>
                   <tbody>
                     {filteredApps.length === 0
-                      ? <tr><td colSpan={7}><EmptyState title="No applications" body="Add a job to start your pipeline."
+                      ? <tr><td colSpan={6}><EmptyState title="No applications" body="Add a job to start your pipeline."
                           action={<button type="button" className="btn primary" onClick={() => openDrawer(EMPTY_JOB_FORM, null)}>Add job</button>} /></td></tr>
                       : filteredApps.map((app) => (
                         <tr key={app.id}>
                           <td><b>{app.job?.title || `Job #${app.job_id}`}</b>
-                            {app.job?.location && <small className="cellSub">{app.job.location}</small>}</td>
-                          <td>{app.job?.company?.name || "–"}</td>
+                            <small className="cellSub">{app.job?.company?.name || "No company"}{app.job?.location ? ` · ${app.job.location}` : ""}</small></td>
                           <td><StatusPillSelect status={app.status} label={`Status for ${app.job?.title || "job"}`} onChange={(s) => void moveStatus(app, s)} /></td>
                           <td className="mono">{app.applied_at ? fmtDate(app.applied_at) : "–"}</td>
-                          <td>{app.job?.deadline
-                            ? <span className={`deadline ${deadlineInfo(app.job.deadline).tone}`}>{deadlineInfo(app.job.deadline).label}</span> : "–"}</td>
-                          <td>{app.next_step || "–"}</td>
-                          <td className="rowActions">
+                          <td>{app.job?.deadline ? <DeadlineBadge iso={app.job.deadline} /> : "–"}</td>
+                          <td className="nextCell">{app.next_step || "–"}</td>
+                          <td><div className="rowActions">
                             {app.job && <button type="button" className="btn quiet small" onClick={() => openDrawer(formForJob(app.job!), app.job!.id)}>Edit</button>}
-                          </td>
+                            {app.job && <button type="button" className="btn danger small" onClick={() => askDeleteJob(app.job!, app)}>Delete</button>}
+                          </div></td>
                         </tr>
                       ))}
                   </tbody>
                 </table>
               </div>
+              <div className="listCards">
+                {filteredApps.length === 0
+                  ? <EmptyState title="No applications" body="Add a job to start your pipeline."
+                      action={<button type="button" className="btn primary" onClick={() => openDrawer(EMPTY_JOB_FORM, null)}>Add job</button>} />
+                  : filteredApps.map((app) => (
+                    <article className="listCard" key={app.id}>
+                      <div className="listCardHead">
+                        <div className="listMain"><b>{app.job?.title || `Job #${app.job_id}`}</b>
+                          <small>{app.job?.company?.name || "No company"}</small></div>
+                        <StatusPillSelect status={app.status} label={`Status for ${app.job?.title || "job"}`} onChange={(s) => void moveStatus(app, s)} />
+                      </div>
+                      <div className="metaRow">
+                        {app.applied_at && <span className="chip mono">Applied {fmtDate(app.applied_at)}</span>}
+                        {app.job?.deadline && <DeadlineBadge iso={app.job.deadline} />}
+                      </div>
+                      {app.next_step && <p className="nextCallout"><span>Next</span>{app.next_step}</p>}
+                      <div className="rowActions">
+                        {app.job && <button type="button" className="btn quiet small" onClick={() => openDrawer(formForJob(app.job!), app.job!.id)}>Edit</button>}
+                        {app.job && <button type="button" className="btn danger small" onClick={() => askDeleteJob(app.job!, app)}>Delete</button>}
+                      </div>
+                    </article>
+                  ))}
+              </div>
+              </>
             )}
           </>
         )}
@@ -599,7 +657,17 @@ export default function Home() {
                 <button type="button" className="btn primary" onClick={() => openDrawer(EMPTY_JOB_FORM, null)}><Icon d={icons.plus} />Add job</button>
               </div>
             </div>
-            <PipelineToolbar filters={filters} setFilters={setFilters} companies={companies} view={boardView} setView={setBoardView} />
+            <div className="toolbarWrap">
+              <PipelineToolbar filters={filters} setFilters={setFilters} companies={companies} view={boardView} setView={setBoardView} showToggle={false} />
+              <label className="filterPill sortPill"><span className="srOnly">Sort jobs</span>
+                <select aria-label="Sort jobs" value={jobSort} onChange={(e) => setJobSort(e.target.value)}>
+                  <option value="newest">Sort: Newest</option>
+                  <option value="deadline">Sort: Deadline</option>
+                  <option value="title">Sort: Role A–Z</option>
+                  <option value="company">Sort: Company A–Z</option>
+                </select>
+              </label>
+            </div>
             <div className="list">
               {filteredJobs.length === 0
                 ? <EmptyState title="No jobs found" body="Add a job, or clear the current filters."
@@ -612,13 +680,16 @@ export default function Home() {
                   return (
                     <div className="listRow" key={job.id}>
                       <span className="monogram" style={{ background: `hsl(${hashHue(job.company?.name || job.title)} 65% 90%)`, color: `hsl(${hashHue(job.company?.name || job.title)} 55% 32%)` }} aria-hidden="true">
-                        {(job.company?.name || job.title).replace(/[^A-Za-z]/g, "").slice(0, 2).toUpperCase()}
+                        {companyInitials(job.company?.name || job.title)}
                       </span>
                       <div className="listMain">
                         <b>{job.title}</b>
-                        <small>{job.company?.name || "No company"} · {job.location || "No location"}
-                          {job.deadline ? <> · <span className={`deadline ${deadlineInfo(job.deadline).tone}`}>{deadlineInfo(job.deadline).label}</span></> : ""}
-                          {salary ? <> · <span className="mono">{salary}</span></> : ""}</small>
+                        <span className="metaRow">
+                          <span>{job.company?.name || "No company"}</span>
+                          {job.location && <span>{job.location}</span>}
+                          {job.deadline && <DeadlineBadge iso={job.deadline} />}
+                          {salary && <span className="chip mono">{salary}</span>}
+                        </span>
                       </div>
                       {app && <StatusPill status={app.status} />}
                       <div className="rowActions">
@@ -650,21 +721,42 @@ export default function Home() {
                 </button>
               </div>
             </div>
+            <section className="toolbar" aria-label="Company tools">
+              <div className="searchBox">
+                <Icon d={icons.search} />
+                <input type="search" aria-label="Search companies" placeholder="Search company or location..."
+                  value={companyQ} onChange={(e) => setCompanyQ(e.target.value)} />
+                {companyQ && <button type="button" className="searchClear" aria-label="Clear company search" onClick={() => setCompanyQ("")}><Icon d={icons.x} size={13} /></button>}
+              </div>
+            </section>
             <div className="companyGrid">
-              {companies.length === 0
-                ? <EmptyState title="No companies yet" body="Companies are created automatically when you add a job, or add one here."
-                    action={<button type="button" className="btn primary" onClick={() => setCompanyDrawer({ id: null, name: "", website: "", location: "" })}>Add company</button>} />
-                : companies.map((c) => {
-                  const count = jobs.filter((j) => j.company_id === c.id).length;
+              {filteredCompanies.length === 0
+                ? <EmptyState title={companies.length ? "No companies match" : "No companies yet"}
+                    body={companies.length ? "Try a different company name or location." : "Companies are created automatically when you add a job, or add one here."}
+                    action={companies.length
+                      ? <button type="button" className="btn quiet" onClick={() => setCompanyQ("")}>Clear search</button>
+                      : <button type="button" className="btn primary" onClick={() => setCompanyDrawer({ id: null, name: "", website: "", location: "" })}>Add company</button>} />
+                : filteredCompanies.map((c) => {
+                  const companyJobs = jobs.filter((j) => j.company_id === c.id);
+                  const stageCounts = STATUSES.map((st) => ({ st, n: applications.filter((a) => a.status === st && companyJobs.some((j) => j.id === a.job_id)).length })).filter((x) => x.n > 0);
                   return (
                     <div className="companyCard" key={c.id}>
-                      <span className="monogram large" style={{ background: `hsl(${hashHue(c.name)} 65% 90%)`, color: `hsl(${hashHue(c.name)} 55% 32%)` }} aria-hidden="true">
-                        {c.name.replace(/[^A-Za-z]/g, "").slice(0, 2).toUpperCase()}
-                      </span>
+                      <div className="companyHead">
+                        <span className="monogram large" style={{ background: `hsl(${hashHue(c.name)} 65% 90%)`, color: `hsl(${hashHue(c.name)} 55% 32%)` }} aria-hidden="true">
+                          {companyInitials(c.name)}
+                        </span>
+                        {c.website && <a className="iconBtn small" href={c.website} target="_blank" rel="noreferrer" aria-label={`${c.name} website`}><Icon d={icons.globe} size={15} /></a>}
+                      </div>
                       <b>{c.name}</b>
-                      <small>{c.location || "No location"} · <span className="mono">{count}</span> job{count === 1 ? "" : "s"}</small>
+                      <small>{c.location || "No location"}</small>
+                      <div className="chipRow">
+                        <span className="chip"><span className="mono">{applications.filter((a) => !["rejected","accepted"].includes(a.status) && companyJobs.some((j) => j.id === a.job_id)).length}</span>&nbsp;active</span>
+                        {stageCounts.map(({ st, n }) => <span className={`pill st-${st}`} key={st}><span className="dot" aria-hidden="true" /><span className="mono">{n}</span>&nbsp;{STAGE_LABEL[st]}</span>)}
+                      </div>
                       <div className="rowActions">
-                        {c.website && <a className="btn quiet small" href={c.website} target="_blank" rel="noreferrer">Website</a>}
+                        <button type="button" className="btn quiet small" onClick={() => openDrawer({ ...EMPTY_JOB_FORM, companyName: c.name, companyWebsite: c.website || "", location: c.location || "" }, null)}>
+                          <Icon d={icons.plus} size={13} />Add job
+                        </button>
                         <button type="button" className="btn quiet small" onClick={() => setCompanyDrawer({ id: c.id, name: c.name, website: c.website || "", location: c.location || "" })}>Edit</button>
                         <button type="button" className="btn danger small" onClick={() => askDeleteCompany(c)}>Delete</button>
                       </div>
@@ -683,17 +775,38 @@ export default function Home() {
                 <button type="button" className="btn primary" onClick={() => openDrawer(EMPTY_JOB_FORM, null)}><Icon d={icons.plus} />Add job</button>
               </div>
             </div>
+            <section className="toolbar" aria-label="Application tools">
+              <div className="searchBox">
+                <Icon d={icons.search} />
+                <input type="search" aria-label="Search applications" placeholder="Search role, company, location..."
+                  value={appQ} onChange={(e) => setAppQ(e.target.value)} />
+                {appQ && <button type="button" className="searchClear" aria-label="Clear application search" onClick={() => setAppQ("")}><Icon d={icons.x} size={13} /></button>}
+              </div>
+              <label className="filterPill"><span className="srOnly">Application status filter</span>
+                <select aria-label="Application status filter" value={appStatus} onChange={(e) => setAppStatus(e.target.value)}>
+                  <option value="">All statuses</option>
+                  {STATUSES.map((st) => <option key={st} value={st}>{STAGE_LABEL[st]}</option>)}
+                </select>
+              </label>
+              {(appQ || appStatus) && <button type="button" className="resetLink" onClick={() => { setAppQ(""); setAppStatus(""); }}>Reset filters</button>}
+            </section>
             <div className="list">
-              {applications.length === 0
-                ? <EmptyState title="No applications yet" body="Add a job and mark it applied to see it here."
-                    action={<button type="button" className="btn primary" onClick={() => openDrawer(EMPTY_JOB_FORM, null)}>Add job</button>} />
-                : applications.map((app) => (
-                  <div className="listRow" key={app.id}>
+              {filteredApplications.length === 0
+                ? <EmptyState title={applications.length ? "No applications match" : "No applications yet"}
+                    body={applications.length ? "Try a different search or status." : "Add a job and mark it applied to see it here."}
+                    action={applications.length
+                      ? <button type="button" className="btn quiet" onClick={() => { setAppQ(""); setAppStatus(""); }}>Reset filters</button>
+                      : <button type="button" className="btn primary" onClick={() => openDrawer(EMPTY_JOB_FORM, null)}>Add job</button>} />
+                : filteredApplications.map((app) => (
+                  <div className="listRow appRow" key={app.id}>
                     <div className="listMain">
                       <b>{app.job?.title || `Job #${app.job_id}`}</b>
-                      <small>{app.job?.company?.name || "No company"}
-                        {app.applied_at ? <> · applied <span className="mono">{fmtDate(app.applied_at)}</span></> : ""}
-                        {app.next_step ? ` · Next: ${app.next_step}` : ""}</small>
+                      <span className="metaRow">
+                        <span>{app.job?.company?.name || "No company"}</span>
+                        {app.applied_at && <span className="mono">Applied {fmtDate(app.applied_at)}</span>}
+                        {app.job?.deadline && <DeadlineBadge iso={app.job.deadline} />}
+                      </span>
+                      {app.next_step && <p className="nextCallout"><span>Next</span>{app.next_step}</p>}
                     </div>
                     <div className="rowActions">
                       <StatusPillSelect status={app.status} label={`Status for ${app.job?.title || "job"}`} onChange={(s) => void moveStatus(app, s)} />

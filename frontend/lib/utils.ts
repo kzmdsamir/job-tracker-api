@@ -25,6 +25,12 @@ export function deadlineInfo(iso: string): { label: string; tone: "overdue" | "s
   if (d <= 7) return { label: `Due in ${d} days`, tone: "week" };
   return { label: `Due ${fmtDate(iso)}`, tone: "later" };
 }
+export function companyInitials(name: string): string {
+  const words = (name || "").split(/[^A-Za-z0-9]+/).filter(Boolean);
+  if (!words.length) return "?";
+  if (words.length >= 2) return (words[0][0] + words[1][0]).toUpperCase();
+  return words[0].slice(0, 2).toUpperCase();
+}
 export function hashHue(name: string) {
   let h = 0;
   for (let i = 0; i < name.length; i++) h = (h * 31 + name.charCodeAt(i)) >>> 0;
