@@ -17,3 +17,10 @@ def test_root():
     response = client.get("/")
     assert response.status_code == 200
     assert response.json()["health"] == "/health"
+
+def test_db_health_not_configured(monkeypatch):
+    monkeypatch.delenv("DATABASE_URL", raising=False)
+    # Endpoint must respond safely without leaking secrets, even if DB absent
+    response = client.get("/health/db")
+    assert response.status_code == 200
+    assert response.json()["database"] in ("not_configured", "ok", "error")

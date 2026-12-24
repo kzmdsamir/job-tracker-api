@@ -33,3 +33,16 @@ pytest -q
 - `GET /stats`, search/filter/pagination, CSV export
 
 CV line only after live deploy + GitHub push.
+
+
+## Day 2 - Supabase / PostgreSQL schema
+
+Status: schema + queries + DB health code ready. Live Supabase test pending a NEW separate Supabase project (do not reuse Kazi Motors DB).
+
+1. Create new Supabase project `job-tracker-api`.
+2. SQL Editor: run `schema.sql`, then `queries.sql`.
+3. Project Settings > Database > copy pooler connection string.
+4. Local `.env`: `DATABASE_URL=postgresql://...` (never commit).
+5. Run API, open `/health/db` -> `{"database":"ok"}`.
+
+Tables: users, companies, jobs, applications, notes. FKs, indexes, status/salary checks.

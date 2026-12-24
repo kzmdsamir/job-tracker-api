@@ -1,41 +1,55 @@
--- Day 2 preview: PostgreSQL schema for Job Tracker API
+-- Job Tracker API - PostgreSQL / Supabase schema (Day 2)
+-- Run in Supabase SQL Editor for a NEW separate project (not Kazi Motors).
+BEGIN;
 CREATE TABLE IF NOT EXISTS users (
-    id SERIAL PRIMARY KEY,
-    email VARCHAR(255) UNIQUE NOT NULL,
+    id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    email VARCHAR(255) UNIQUE NOT NULL CHECK (position('@' in email) > 1),
     password_hash TEXT NOT NULL,
-    created_at TIMESTAMPTZ DEFAULT NOW()
+    full_name VARCHAR(255),
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
-
 CREATE TABLE IF NOT EXISTS companies (
-    id SERIAL PRIMARY KEY,
+    id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
     name VARCHAR(255) NOT NULL,
     website TEXT,
     location VARCHAR(255),
-    created_at TIMESTAMPTZ DEFAULT NOW()
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    UNIQUE (name, location)
 );
-
 CREATE TABLE IF NOT EXISTS jobs (
-    id SERIAL PRIMARY KEY,
-    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-    company_id INTEGER REFERENCES companies(id) ON DELETE SET NULL,
+    id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    user_id BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    company_id BIGINT REFERENCES companies(id) ON DELETE SET NULL,
     title VARCHAR(255) NOT NULL,
     location VARCHAR(255),
-    salary_min INTEGER,
-    salary_max INTEGER,
+    salary_min INTEGER CHECK (salary_min IS NULL OR salary_min >= 0),
+    salary_max INTEGER CHECK (salary_max IS NULL OR salary_max >= 0),
     source_url TEXT,
-    created_at TIMESTAMPTZ DEFAULT NOW()
+    deadline DATE,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    CHECK (salary_max IS NULL OR salary_min IS NULL OR salary_max >= salary_min)
 );
-
 CREATE TABLE IF NOT EXISTS applications (
-    id SERIAL PRIMARY KEY,
-    job_id INTEGER NOT NULL REFERENCES jobs(id) ON DELETE CASCADE,
+    id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    job_id BIGINT NOT NULL REFERENCES jobs(id) ON DELETE CASCADE,
     status VARCHAR(50) NOT NULL DEFAULT 'applied'
-        CHECK (status IN ('applied','screening','interview','offer','rejected','accepted')),
+        CHECK (status IN ('saved','applied','screening','interview','offer','rejected','accepted')),
     applied_at DATE,
-    notes TEXT,
-    created_at TIMESTAMPTZ DEFAULT NOW()
+    next_step TEXT,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    UNIQUE (job_id)
 );
-
+CREATE TABLE IF NOT EXISTS notes (
+    id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    application_id BIGINT NOT NULL REFERENCES applications(id) ON DELETE CASCADE,
+    body TEXT NOT NULL CHECK (length(trim(body)) > 0),
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
 CREATE INDEX IF NOT EXISTS idx_jobs_user_id ON jobs(user_id);
-CREATE INDEX IF NOT EXISTS idx_applications_job_id ON applications(job_id);
+CREATE INDEX IF NOT EXISTS idx_jobs_company_id ON jobs(company_id);
+CREATE INDEX IF NOT EXISTS idx_jobs_deadline ON jobs(deadline);
 CREATE INDEX IF NOT EXISTS idx_applications_status ON applications(status);
+CREATE INDEX IF NOT EXISTS idx_notes_application_id ON notes(application_id);
+COMMIT;
