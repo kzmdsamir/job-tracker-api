@@ -62,3 +62,31 @@ Protected CRUD (Bearer token, jobs/applications/notes scoped to the owner):
 
 List responses: `{items, total, skip, limit}`. Swagger: `/docs` (Authorize with email+password).
 Tests: `pytest -q` (SQLite in-memory, full register->CRUD->stats flow + user isolation).
+
+## Day 5 - Docker + Linux (v0.5.0)
+
+One command runs app + PostgreSQL 16 locally, same everywhere:
+
+```bash
+cp .env.example .env   # set POSTGRES_PASSWORD + JWT_SECRET in .env
+docker compose up --build
+```
+
+- App: http://127.0.0.1:8000/health , docs: http://127.0.0.1:8000/docs
+- DB check: http://127.0.0.1:8000/health/db
+- Stop: `docker compose down` (data kept in `postgres_data` volume)
+- Full reset incl. DB data: `docker compose down -v`
+- Logs: `docker compose logs -f app`
+
+How it works:
+- `Dockerfile`: python:3.12-slim, deps layer cached, non-root `appuser`,
+  healthcheck on `/health`, uvicorn on `${PORT:-8000}`.
+- `docker-compose.yml`: `app` + `db` (postgres:16-alpine, named volume,
+  `pg_isready` healthcheck, app waits for healthy DB).
+- `schema.sql` is mounted to `/docker-entrypoint-initdb.d/` so tables are
+  created on first init of an empty volume only.
+- Local compose DB has no TLS, so its `DATABASE_URL` uses
+  `?sslmode=disable`. Hosted Supabase/Render keeps `sslmode=require`.
+- No real secrets in Docker files: compose defaults are local-dev only,
+  real values come from `.env` (git-ignored). Production stays on
+  Render + Supabase and does not use compose.

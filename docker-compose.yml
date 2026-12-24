@@ -1,0 +1,42 @@
+# Local development stack: FastAPI app + PostgreSQL 16.
+# No real secrets here. Copy .env.example to .env and set your own
+# POSTGRES_PASSWORD / JWT_SECRET for anything beyond local testing.
+# Production (Render + Supabase) does not use this file.
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-job_tracker}
+      POSTGRES_USER: ${POSTGRES_USER:-job_tracker}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-local_dev_only_change_me}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      # Runs schema.sql once, on first init of an empty volume.
+      - ./schema.sql:/docker-entrypoint-initdb.d/01-schema.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-job_tracker} -d ${POSTGRES_DB:-job_tracker}"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    # DB port is not published by default; app reaches it on the
+    # compose network. Uncomment for local psql access:
+    # ports:
+    #   - "5432:5432"
+
+  app:
+    build: .
+    environment:
+      APP_ENV: ${APP_ENV:-development}
+      PORT: "8000"
+      # sslmode=disable: local compose Postgres has no TLS.
+      # Hosted Postgres (Supabase) uses sslmode=require instead.
+      DATABASE_URL: postgresql://${POSTGRES_USER:-job_tracker}:${POSTGRES_PASSWORD:-local_dev_only_change_me}@db:5432/${POSTGRES_DB:-job_tracker}?sslmode=disable
+      JWT_SECRET: ${JWT_SECRET:-local_dev_only_change_me}
+    ports:
+      - "${APP_PORT:-8000}:8000"
+    depends_on:
+      db:
+        condition: service_healthy
+
+volumes:
+  postgres_data:
