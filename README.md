@@ -3,11 +3,27 @@
 FastAPI + PostgreSQL job application tracker. Week 1 CV skill project for kz.
 
 Goal: track jobs, applications, companies, notes, status pipeline, search, stats.
-Stack planned: Python, FastAPI, PostgreSQL, SQLAlchemy, Pydantic, JWT, Docker, pytest.
+Stack: Python, FastAPI, PostgreSQL, SQLAlchemy, Pydantic, JWT, Docker, pytest, Next.js.
+
+## Live
+
+| Service | URL |
+|---|---|
+| Frontend dashboard (Vercel) | https://job-tracker-api-two.vercel.app |
+| Backend API (Render, v0.6.0) | https://job-tracker-api-n9h5.onrender.com |
+| API docs (Swagger) | https://job-tracker-api-n9h5.onrender.com/docs |
+| Health | https://job-tracker-api-n9h5.onrender.com/health |
+| DB health | https://job-tracker-api-n9h5.onrender.com/health/db |
+
+Verified 2026-12-24: frontend HTTP 200, `/health` ok v0.6.0,
+`/health/db` ok. Render free tier may cold-start after idle.
 
 ## Status
-- Day 1 done: project setup, app structure, `/health` endpoint, requirements, env example, gitignore, health test.
-- Day 2 next: PostgreSQL schema in `schema.sql`, sample data, JOIN queries, DB health check.
+- Day 1 done: project setup, `/health`, requirements, env example, tests.
+- Day 2 done: PostgreSQL schema live on Supabase, DB health ok.
+- Day 3+4 done: CRUD, search/filter/pagination, stats, JWT auth.
+- Day 5 done: Docker + docker-compose (run untested, no Docker in build env).
+- Day 6 done: Next.js frontend dashboard live on Vercel, backend v0.6.0 live on Render.
 
 ## Run locally
 ```bash
@@ -113,4 +129,7 @@ npm run build                # production build check
 Backend CORS: localhost:3000 by default, any `https://*.vercel.app`,
 extra origins via `CORS_ORIGINS` env (comma-separated).
 Screenshot: `docs/reports/day6-frontend-login.png`.
-Frontend deploy (Vercel) pending; API live on Render.
+Live frontend: https://job-tracker-api-two.vercel.app (Vercel, root `frontend/`,
+`NEXT_PUBLIC_API_URL=https://job-tracker-api-n9h5.onrender.com`).
+Live backend: https://job-tracker-api-n9h5.onrender.com (Render, v0.6.0).
+Deploy report: [docs/reports/2026-12-24-day6-frontend-deploy-report.md](docs/reports/2026-12-24-day6-frontend-deploy-report.md)
