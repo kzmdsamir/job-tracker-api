@@ -90,3 +90,7 @@ How it works:
 - No real secrets in Docker files: compose defaults are local-dev only,
   real values come from `.env` (git-ignored). Production stays on
   Render + Supabase and does not use compose.
+
+## Reports
+
+Live test reports: [docs/reports/](docs/reports/README.md)
