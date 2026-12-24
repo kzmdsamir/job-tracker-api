@@ -5,6 +5,7 @@ Naming: `YYYY-MM-DD-<topic>-report.md`, newest first.
 
 | Date | Report | Result |
 |---|---|---|
+| 2026-12-24 | [Design redesign](2026-12-24-design-redesign-report.md) | SaaS shell, kanban, build + screenshots |
 | 2026-12-24 | [Day 7 review](2026-12-24-day7-review-report.md) | Isolation + rate limit, 20 tests |
 | 2026-12-24 | [Day 6 frontend deploy](2026-12-24-day6-frontend-deploy-report.md) | Frontend 200, API v0.6.0 + DB ok |
 | 2026-12-24 | [Live API test](2026-12-24-live-api-test-report.md) | 39/39 passed, v0.5.0 |

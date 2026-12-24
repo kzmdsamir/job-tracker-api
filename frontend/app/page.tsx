@@ -24,6 +24,7 @@ export default function Home() {
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
+  const [view, setView] = useState<"board"|"list">("board");
 
   useEffect(() => { setToken(localStorage.getItem("job_tracker_token")); }, []);
 
@@ -103,42 +104,108 @@ export default function Home() {
   }
 
   if (!token) return (
-    <main className="wrap"><section className="card auth">
-      <div className="brand">Job Tracker</div>
-      <p className="sub">Jobs, applications and pipeline in one dashboard.</p>
-      <p className="muted">API: {API_URL}</p>
-      {error && <p className="error">{error}</p>}{message && <p className="ok">{message}</p>}
-      <form className="grid" onSubmit={submitAuth}>
-        {mode === "register" && <label>Full name<input value={auth.full_name} onChange={e => setAuth({ ...auth, full_name: e.target.value })} /></label>}
-        <label>Email<input type="email" required value={auth.email} onChange={e => setAuth({ ...auth, email: e.target.value })} /></label>
-        <label>Password<input type="password" required minLength={mode === "register" ? 8 : 1} value={auth.password} onChange={e => setAuth({ ...auth, password: e.target.value })} /></label>
-        <button className="btn" disabled={loading}>{loading ? "Please wait…" : mode === "register" ? "Create account" : "Login"}</button>
-      </form>
-      <p><button className="btn secondary small" onClick={() => setMode(mode === "login" ? "register" : "login")}>{mode === "login" ? "Need account? Register" : "Already registered? Login"}</button></p>
-    </section></main>
+    <main className="authShell">
+      <section className="authHero">
+        <div className="logoMark">JT</div>
+        <p className="eyebrow">JOB TRACKER</p>
+        <h1>Your job search,<br/><span>beautifully under control.</span></h1>
+        <p className="heroText">Track companies, applications, deadlines and every pipeline stage in one focused workspace.</p>
+        <div className="heroCards" aria-hidden="true">
+          <div><small>Pipeline</small><b>Saved → Offer</b><i className="bar violet"/></div>
+          <div><small>Deadlines</small><b>Never miss a date</b><i className="bar teal"/></div>
+          <div><small>Applications</small><b>One clear view</b><i className="bar amber"/></div>
+        </div>
+        <p className="heroFoot">FastAPI · PostgreSQL · Next.js</p>
+      </section>
+      <section className="authPanel">
+        <div className="authCard">
+          <div className="brand">Welcome back</div>
+          <p className="sub">{mode === "register" ? "Create your workspace" : "Login to your dashboard"}</p>
+          {error && <p className="error">{error}</p>}{message && <p className="ok">{message}</p>}
+          <form className="grid" onSubmit={submitAuth}>
+            {mode === "register" && <label>Full name<input autoComplete="name" value={auth.full_name} onChange={e => setAuth({ ...auth, full_name: e.target.value })} /></label>}
+            <label>Email<input type="email" autoComplete="email" required value={auth.email} onChange={e => setAuth({ ...auth, email: e.target.value })} /></label>
+            <label>Password<input type="password" autoComplete={mode==="register"?"new-password":"current-password"} required minLength={mode === "register" ? 8 : 1} value={auth.password} onChange={e => setAuth({ ...auth, password: e.target.value })} /></label>
+            <button className="btn primary" disabled={loading}>{loading ? "Please wait…" : mode === "register" ? "Create account" : "Login"}</button>
+          </form>
+          <button className="linkBtn" onClick={() => setMode(mode === "login" ? "register" : "login")}>{mode === "login" ? "Need account? Register" : "Already registered? Login"}</button>
+          <p className="apiNote">API · {API_URL}</p>
+        </div>
+      </section>
+    </main>
   );
 
-  return <main className="wrap">
-    <header className="top"><div><div className="brand">Job Tracker Dashboard</div><div className="sub">{user?.email || "Loading user…"} · API {API_URL}</div></div>
-      <div className="row"><button className="btn secondary" onClick={() => load(token)} disabled={loading}>Refresh</button><button className="btn secondary" onClick={logout}>Logout</button></div></header>
-    {error && <p className="error">{error}</p>}{message && <p className="ok">{message}</p>}
-    <section className="grid stats">
-      {[["Jobs", stats?.total_jobs], ["Companies", stats?.total_companies], ["Applications", stats?.total_applications], ["Deadlines ≤7d", stats?.upcoming_deadlines_7d]].map(([label, value]) =>
-        <div className="card stat" key={String(label)}><span className="muted">{label}</span><b>{value ?? "—"}</b></div>)}
-    </section>
+  const initials = (user?.full_name || user?.email || "K").slice(0,2).toUpperCase();
+  const statCards = [
+    ["Jobs tracked", stats?.total_jobs, "▦", "violet"],
+    ["Companies", stats?.total_companies, "◈", "teal"],
+    ["Applications", stats?.total_applications, "➤", "blue"],
+    ["Deadlines ≤ 7 days", stats?.upcoming_deadlines_7d, "◷", "amber"],
+  ] as const;
 
-    <section className="card" style={{ marginTop: 16 }}><h2>Pipeline</h2><div className="pipeline">
-      {STATUSES.map(s => <div className="pipe" key={s}><span className={`badge ${s}`}>{s}</span><b>{stats?.by_status?.[s] ?? 0}</b></div>)}
-    </div></section>
+  return <div className="appShell">
+    <aside className="sidebar">
+      <div className="sideBrand"><span className="logoMark small">JT</span><div><b>Job Tracker</b><small>Career workspace</small></div></div>
+      <nav>
+        <a className="active" href="#overview">▦ Overview</a>
+        <a href="#pipeline">▥ Pipeline</a>
+        <a href="#jobs">▤ Jobs</a>
+        <a href="#companies">◈ Companies</a>
+        <a href="#applications">➤ Applications</a>
+      </nav>
+      <div className="sideCard"><b>Pipeline focus</b><p>Move one application forward today.</p><a href="#pipeline">Open board →</a></div>
+      <div className="sideUser"><span className="avatar">{initials}</span><div><b>{user?.full_name || "kz"}</b><small>{user?.email || "Loading…"}</small></div></div>
+      <button className="btn ghost" onClick={logout}>Logout</button>
+    </aside>
 
-    <section className="card" style={{ marginTop: 16 }}><h2>Search & filter</h2><div className="grid two">
-      <label>Search jobs/applications<input placeholder="React, Dhaka, company…" value={search} onChange={e => setSearch(e.target.value)} /></label>
-      <label>Status<select value={statusFilter} onChange={e => setStatusFilter(e.target.value)}><option value="">All statuses</option>{STATUSES.map(s => <option key={s} value={s}>{s}</option>)}</select></label>
-      <label>Company<select value={companyFilter} onChange={e => setCompanyFilter(e.target.value)}><option value="">All companies</option>{companies.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}</select></label>
-      <div className="row"><button className="btn" onClick={() => load(token)} disabled={loading}>Search</button><button className="btn secondary" onClick={() => { setSearch(""); setStatusFilter(""); setCompanyFilter(""); }}>Clear</button></div>
-    </div></section>
+    <main className="main">
+      <header className="topbar">
+        <div><p className="eyebrow dark">OVERVIEW</p><h1>Good progress, {user?.full_name || "kz"}.</h1><p className="sub">Track every opportunity from saved to accepted.</p></div>
+        <div className="row"><button className="btn secondary" onClick={() => load(token)} disabled={loading}>{loading ? "Refreshing…" : "↻ Refresh"}</button><a className="btn primary" href="#add-job">+ Add job</a></div>
+      </header>
+      {error && <p className="error">{error}</p>}{message && <p className="ok">{message}</p>}
 
-    <div className="grid two" style={{ marginTop: 16 }}>
+      <section id="overview" className="stats">
+        {statCards.map(([label,value,icon,tone]) => <article className="statCard" key={label}><span className={`statIcon ${tone}`}>{icon}</span><div><small>{label}</small><b>{value ?? "—"}</b></div></article>)}
+      </section>
+
+      <section className="toolbar card">
+        <div className="searchBox"><span>⌕</span><input aria-label="Search jobs and applications" placeholder="Search role, company, location…" value={search} onChange={e=>setSearch(e.target.value)} onKeyDown={e=>e.key==="Enter"&&load(token)} /></div>
+        <select aria-label="Status filter" value={statusFilter} onChange={e=>setStatusFilter(e.target.value)}><option value="">All statuses</option>{STATUSES.map(s=><option key={s} value={s}>{s}</option>)}</select>
+        <select aria-label="Company filter" value={companyFilter} onChange={e=>setCompanyFilter(e.target.value)}><option value="">All companies</option>{companies.map(c=><option key={c.id} value={c.id}>{c.name}</option>)}</select>
+        <button className="btn primary" onClick={()=>load(token)} disabled={loading}>Search</button>
+        <button className="btn secondary" onClick={()=>{setSearch("");setStatusFilter("");setCompanyFilter("");}}>Clear</button>
+        <div className="toggle" role="group" aria-label="View toggle"><button className={view==="board"?"active":""} onClick={()=>setView("board")}>Board</button><button className={view==="list"?"active":""} onClick={()=>setView("list")}>List</button></div>
+      </section>
+
+      <section id="pipeline" className="sectionHead"><div><h2>Application pipeline</h2><p>Scan stages, update status, keep momentum.</p></div><span className="countPill">{applications.length} shown</span></section>
+      {view === "board" ? (
+        <section className="kanban" aria-label="Application kanban board">
+          {STATUSES.map(status => {
+            const cards = applications.filter(a=>a.status===status);
+            return <div className={`column ${status}`} key={status}>
+              <header><span className="dot"/><b>{status}</b><span className="colCount">{stats?.by_status?.[status] ?? cards.length}</span></header>
+              <div className="columnBody">
+                {cards.length===0 ? <div className="emptyCol">No {status} applications</div> : cards.map(app=>
+                  <article className="jobCard" key={app.id}>
+                    <div className="companyAvatar">{(app.job?.company?.name||app.job?.title||"J").slice(0,1).toUpperCase()}</div>
+                    <h3>{app.job?.title || `Job #${app.job_id}`}</h3>
+                    <p>{app.job?.company?.name || "No company"}</p>
+                    <div className="meta">{app.job?.location && <span>⌖ {app.job.location}</span>}{app.job?.deadline && <span>◷ {app.job.deadline}</span>}{app.applied_at && <span>Applied {app.applied_at}</span>}</div>
+                    {app.next_step && <p className="nextStep">Next: {app.next_step}</p>}
+                    <select aria-label="Move application status" value={app.status} onChange={e=>run(async()=>api(`/applications/${app.id}`,token,{method:"PATCH",body:JSON.stringify({status:e.target.value as Status})}),"Pipeline status updated.")}>{STATUSES.map(s=><option key={s} value={s}>{s}</option>)}</select>
+                  </article>)}
+              </div>
+            </div>;
+          })}
+        </section>
+      ) : (
+        <section className="card tableCard"><div className="tableWrap"><table><thead><tr><th>Role</th><th>Company</th><th>Status</th><th>Applied</th><th>Deadline</th><th>Next step</th></tr></thead><tbody>
+          {applications.length===0 ? <tr><td colSpan={6} className="emptyCell">No applications yet. Add a job, then mark applied.</td></tr> : applications.map(app=><tr key={app.id}><td><b>{app.job?.title||`Job #${app.job_id}`}</b></td><td>{app.job?.company?.name||"—"}</td><td><span className={`badge ${app.status}`}>{app.status}</span></td><td>{app.applied_at||"—"}</td><td>{app.job?.deadline||"—"}</td><td>{app.next_step||"—"}</td></tr>)}
+        </tbody></table></div></section>
+      )}
+
+    <div className="grid two formGrid" id="companies">
       <section className="card"><h2>{editingCompany ? "Edit company" : "Add company"}</h2>
         <form className="grid" onSubmit={saveCompany}>
           <label>Name<input required value={companyForm.name} onChange={e => setCompanyForm({ ...companyForm, name: e.target.value })} /></label>
@@ -147,14 +214,14 @@ export default function Home() {
           <button className="btn" disabled={loading}>{editingCompany ? "Update company" : "Add company"}</button>
         </form>
         <h3>Companies ({companies.length})</h3>
-        {companies.length === 0 ? <p className="muted">No companies yet.</p> : companies.map(c => <div className="item" key={c.id}>
+        {companies.length === 0 ? <div className="emptyState"><b>No companies yet</b><p>Add your first company to organize jobs.</p></div> : companies.map(c => <div className="item" key={c.id}>
           <div className="row between"><span className="title">{c.name}</span><span className="row">
             <button className="btn secondary small" onClick={() => { setEditingCompany(c.id); setCompanyForm({ name: c.name, website: c.website || "", location: c.location || "" }); }}>Edit</button>
             <button className="btn danger small" onClick={() => confirm(`Delete ${c.name}?`) && run(async () => api(`/companies/${c.id}`, token, { method: "DELETE" }), "Company deleted.")}>Delete</button></span></div>
           <div className="muted">{c.location || "No location"}{c.website ? <> · <a href={c.website} target="_blank">website</a></> : null}</div></div>)}
       </section>
 
-      <section className="card"><h2>{editingJob ? "Edit job" : "Add job"}</h2>
+      <section className="card" id="add-job"><h2>{editingJob ? "Edit job" : "Add job"}</h2>
         <form className="grid" onSubmit={saveJob}>
           <label>Title<input required value={jobForm.title} onChange={e => setJobForm({ ...jobForm, title: e.target.value })} /></label>
           <label>Company<select value={jobForm.company_id} onChange={e => setJobForm({ ...jobForm, company_id: e.target.value })}><option value="">No company</option>{companies.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}</select></label>
@@ -168,8 +235,8 @@ export default function Home() {
       </section>
     </div>
 
-    <section className="card" style={{ marginTop: 16 }}><h2>Jobs ({jobs.length})</h2>
-      {jobs.length === 0 ? <p className="muted">No jobs match.</p> : jobs.map(job => <div className="item" key={job.id}>
+    <section className="card listSection" id="jobs"><h2>Jobs ({jobs.length})</h2>
+      {jobs.length === 0 ? <div className="emptyState"><b>No jobs match</b><p>Try another search or add a new job.</p></div> : jobs.map(job => <div className="item" key={job.id}>
         <div className="row between"><span className="title">{job.title}</span><span className="row">
           <button className="btn small" onClick={() => apply(job)}>Mark applied</button>
           <button className="btn secondary small" onClick={() => { setEditingJob(job.id); setJobForm({ title: job.title, company_id: job.company_id ? String(job.company_id) : "", location: job.location || "", salary_min: job.salary_min ? String(job.salary_min) : "", salary_max: job.salary_max ? String(job.salary_max) : "", source_url: job.source_url || "", deadline: job.deadline || "" }); window.scrollTo({ top: 0, behavior: "smooth" }); }}>Edit</button>
@@ -178,8 +245,8 @@ export default function Home() {
       </div>)}
     </section>
 
-    <section className="card" style={{ marginTop: 16 }}><h2>Applications ({applications.length})</h2>
-      {applications.length === 0 ? <p className="muted">No applications yet. Add a job, then Mark applied.</p> : applications.map(app => <div className="item" key={app.id}>
+    <section className="card listSection" id="applications"><h2>Applications ({applications.length})</h2>
+      {applications.length === 0 ? <div className="emptyState"><b>No applications yet</b><p>Add a job, then mark applied.</p></div> : applications.map(app => <div className="item" key={app.id}>
         <div className="row between"><span className="title">{app.job?.title || `Job #${app.job_id}`}</span><span className={`badge ${app.status}`}>{app.status}</span></div>
         <div className="muted">{app.job?.company?.name || ""}{app.applied_at ? ` · applied ${app.applied_at}` : ""}{app.next_step ? ` · next: ${app.next_step}` : ""}</div>
         <div className="row" style={{ marginTop: 10 }}>
@@ -189,5 +256,5 @@ export default function Home() {
           <button className="btn danger small" onClick={() => confirm("Delete this application?") && run(async () => api(`/applications/${app.id}`, token, { method: "DELETE" }), "Application deleted.")}>Delete</button>
         </div></div>)}
     </section>
-  </main>;
+  </main></div>;
 }
