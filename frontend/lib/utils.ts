@@ -1,0 +1,76 @@
+import type { Status } from "./api";
+
+export const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
+export const STAGE_LABEL: Record<Status, string> = {
+  saved: "Saved", applied: "Applied", screening: "Screening", interview: "Interview",
+  offer: "Offer", rejected: "Rejected", accepted: "Accepted",
+};
+export const NEXT_STAGE: Partial<Record<Status, Status>> = {
+  saved: "applied", applied: "screening", screening: "interview", interview: "offer", offer: "accepted",
+};
+export function fmtDate(iso: string) {
+  return new Date(iso + "T00:00:00").toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" });
+}
+export function fmtDateShort(iso: string) {
+  return new Date(iso + "T00:00:00").toLocaleDateString("en-GB", { day: "numeric", month: "short" });
+}
+export function relDays(iso: string) {
+  return Math.round((new Date(iso + "T00:00:00").getTime() - new Date(new Date().toDateString()).getTime()) / 86400000);
+}
+export function deadlineInfo(iso: string): { label: string; tone: "overdue" | "soon" | "week" | "later" } {
+  const d = relDays(iso);
+  if (d < 0) return { label: `Overdue ${-d}d`, tone: "overdue" };
+  if (d === 0) return { label: "Due today", tone: "soon" };
+  if (d === 1) return { label: "Due tomorrow", tone: "soon" };
+  if (d <= 7) return { label: `Due in ${d} days`, tone: "week" };
+  return { label: `Due ${fmtDate(iso)}`, tone: "later" };
+}
+export function hashHue(name: string) {
+  let h = 0;
+  for (let i = 0; i < name.length; i++) h = (h * 31 + name.charCodeAt(i)) >>> 0;
+  return h % 360;
+}
+const TECH = ["Node.js", "Next.js", "React", "TypeScript", "TS", "JavaScript", "JS", "Python", "FastAPI", "Django", "PostgreSQL", "MySQL", "MongoDB", "Docker", "AWS", "Laravel", "PHP", "Vue", "Angular", "NestJS", "Express", "GraphQL", "Redis", "Kubernetes", "Go", "Java", "Spring", "Flutter", "React Native", "Tailwind", "n8n", "LangChain", "PyTorch"];
+export function extractTech(title: string, tags: string[] = []): string[] {
+  const found: string[] = [];
+  let lower = ` ${title.toLowerCase()} `;
+  for (const t of TECH) {
+    const key = t.toLowerCase();
+    const hit = key.length <= 2 ? new RegExp(`(?<![a-z.])${key}(?![a-z])`).test(lower) : lower.includes(key);
+    if (hit) {
+      const label = t === "TS" ? "TypeScript" : t === "JS" ? "JavaScript" : t;
+      if (!found.some((f) => f.toLowerCase() === label.toLowerCase())) found.push(label);
+      lower = lower.split(key).join(" ");
+    }
+  }
+  for (const t of tags) if (!found.some((f) => f.toLowerCase() === t.toLowerCase())) found.push(t);
+  return [...new Set(found)];
+}
+export function fmtSalary(min: number | null, max: number | null, currency = "BDT") {
+  if (min == null && max == null) return null;
+  const sym = currency === "USD" ? "$" : currency === "EUR" ? "€" : "৳";
+  const n = (v: number) => v.toLocaleString("en-US");
+  if (min != null && max != null) return `${sym}${n(min)}–${n(max)}`;
+  return min != null ? `${sym}${n(min)}+` : `≤${sym}${n(max!)}`;
+}
+export const todayISO = (add = 0) => {
+  const d = new Date(); d.setDate(d.getDate() + add);
+  return d.toISOString().slice(0, 10);
+};
+
+/* Client-only extras: backend schema has no work-mode/tags/currency/notes fields. */
+export interface JobExtras { workMode?: string; tags?: string[]; currency?: string; notes?: string; reminder?: string }
+const KEY = "job_tracker_extras_v1";
+export function loadExtras(): Record<string, JobExtras> {
+  try { return JSON.parse(localStorage.getItem(KEY) || "{}"); } catch { return {}; }
+}
+export function saveExtras(map: Record<string, JobExtras>) {
+  try { localStorage.setItem(KEY, JSON.stringify(map)); } catch {}
+}
+export function inferWorkMode(location: string | null, extras?: JobExtras): string | null {
+  if (extras?.workMode) return extras.workMode;
+  const l = (location || "").toLowerCase();
+  if (l.includes("remote")) return "Remote";
+  if (l.includes("hybrid")) return "Hybrid";
+  return null;
+}

@@ -5,6 +5,7 @@ Naming: `YYYY-MM-DD-<topic>-report.md`, newest first.
 
 | Date | Report | Result |
 |---|---|---|
+| 2026-12-24 | [Design v3 Principal](2026-12-24-design-v3-principal-report.md) | Linear+Huntr system, light/dark, KPI/toolbar/kanban/drawer, interaction-tested |
 | 2026-12-24 | [Design v2 Cook](2026-12-24-design-v2-cook-report.md) | Cook loop, critic 5.2/10, round 4 fixes, build + stills |
 | 2026-12-24 | [Design redesign](2026-12-24-design-redesign-report.md) | SaaS shell, kanban, build + screenshots |
 | 2026-12-24 | [Day 7 review](2026-12-24-day7-review-report.md) | Isolation + rate limit, 20 tests |
