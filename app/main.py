@@ -4,6 +4,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.database import check_database
+from app.ratelimit import AuthRateLimitMiddleware
 from app.routes import (
     applications_router,
     auth_router,
@@ -15,7 +16,7 @@ from app.routes import (
 
 app = FastAPI(
     title="Job Tracker API",
-    version="0.6.0",
+    version="0.7.0",
     description=(
         "FastAPI + PostgreSQL job application tracker. "
         "Register/login for a JWT, click Authorize in Swagger, then use "
@@ -26,6 +27,7 @@ app = FastAPI(
 _cors_origins = [o.strip() for o in os.getenv(
     "CORS_ORIGINS", "http://localhost:3000,http://127.0.0.1:3000"
 ).split(",") if o.strip()]
+app.add_middleware(AuthRateLimitMiddleware)
 app.add_middleware(
     CORSMiddleware,
     allow_origins=_cors_origins,
@@ -45,7 +47,7 @@ app.include_router(stats_router)
 
 @app.get("/health", tags=["health"])
 def health():
-    return {"status": "ok", "service": "job-tracker-api", "version": "0.6.0"}
+    return {"status": "ok", "service": "job-tracker-api", "version": "0.7.0"}
 
 
 @app.get("/health/db", tags=["health"])

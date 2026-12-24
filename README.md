@@ -10,7 +10,7 @@ Stack: Python, FastAPI, PostgreSQL, SQLAlchemy, Pydantic, JWT, Docker, pytest, N
 | Service | URL |
 |---|---|
 | Frontend dashboard (Vercel) | https://job-tracker-api-two.vercel.app |
-| Backend API (Render, v0.6.0) | https://job-tracker-api-n9h5.onrender.com |
+| Backend API (Render, v0.7.0 after migration+redeploy) | https://job-tracker-api-n9h5.onrender.com |
 | API docs (Swagger) | https://job-tracker-api-n9h5.onrender.com/docs |
 | Health | https://job-tracker-api-n9h5.onrender.com/health |
 | DB health | https://job-tracker-api-n9h5.onrender.com/health/db |
@@ -23,7 +23,8 @@ Verified 2026-12-24: frontend HTTP 200, `/health` ok v0.6.0,
 - Day 2 done: PostgreSQL schema live on Supabase, DB health ok.
 - Day 3+4 done: CRUD, search/filter/pagination, stats, JWT auth.
 - Day 5 done: Docker + docker-compose (run untested, no Docker in build env).
-- Day 6 done: Next.js frontend dashboard live on Vercel, backend v0.6.0 live on Render.
+- Day 6 done: Next.js frontend dashboard live on Vercel, backend live on Render.
+- Day 7 review done: companies per-user isolation, auth rate limit, security review, CV line. **Deploy order: run `migrations/2026-12-24_companies_per_user.sql` in Supabase first, then redeploy Render v0.7.0.**
 
 ## Run locally
 ```bash
@@ -41,12 +42,21 @@ Docs: http://127.0.0.1:8000/docs
 pytest -q
 ```
 
-## API planned
+## Architecture
+Next.js dashboard (Vercel) -> FastAPI REST API (Render) -> PostgreSQL (Supabase pooler). JWT Bearer auth, PBKDF2 password hashing, SQLAlchemy ORM, Pydantic validation, per-user isolation for companies/jobs/applications/notes, in-memory auth rate limit (20/min/IP, env-tunable; single-instance only), CORS for localhost + Vercel.
+
+## Features
+Register/login, companies/jobs/applications/notes CRUD, search/filter/pagination, pipeline stats, deadline window, Swagger docs, health + DB health, Docker/compose files (build/run untested in build env).
+
+## CV line
+Built and deployed Job Tracker (Next.js + FastAPI + PostgreSQL on Supabase/Render/Vercel) with JWT auth, per-user CRUD, search/pagination and pipeline stats — https://job-tracker-api-two.vercel.app
+
+## API
 - `GET /health`
 - `POST /auth/register`, `POST /auth/login`
 - `GET/POST /jobs`, `GET/PATCH/DELETE /jobs/{id}`
 - `GET/POST /applications`, status pipeline
-- `GET /stats`, search/filter/pagination, CSV export
+- `GET /stats`, search/filter/pagination, 
 
 CV line only after live deploy + GitHub push.
 

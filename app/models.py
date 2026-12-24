@@ -41,13 +41,15 @@ class User(Base):
     )
 
     jobs: Mapped[list["Job"]] = relationship(back_populates="user")
+    companies: Mapped[list["Company"]] = relationship(back_populates="user")
 
 
 class Company(Base):
     __tablename__ = "companies"
-    __table_args__ = (UniqueConstraint("name", "location"),)
+    __table_args__ = (UniqueConstraint("user_id", "name", "location"),)
 
     id: Mapped[int] = mapped_column(PK, primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
     name: Mapped[str] = mapped_column(String(255), nullable=False)
     website: Mapped[str | None] = mapped_column(Text)
     location: Mapped[str | None] = mapped_column(String(255))
@@ -55,6 +57,7 @@ class Company(Base):
         DateTime(timezone=True), default=utcnow, nullable=False
     )
 
+    user: Mapped[User] = relationship(back_populates="companies")
     jobs: Mapped[list["Job"]] = relationship(back_populates="company")
 
 

@@ -107,7 +107,7 @@ def create_company(
     db: Session = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
-    company = Company(**data.model_dump())
+    company = Company(user_id=user.id, **data.model_dump())
     db.add(company)
     try:
         db.commit()
@@ -126,7 +126,7 @@ def list_companies(
     db: Session = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
-    stmt = select(Company)
+    stmt = select(Company).where(Company.user_id == user.id)
     if q:
         like = f"%{q}%"
         stmt = stmt.where(
@@ -139,8 +139,8 @@ def list_companies(
     return _page(items, total, skip, limit)
 
 
-def _get_company(db: Session, company_id: int) -> Company:
-    company = db.get(Company, company_id)
+def _get_company(db: Session, company_id: int, user: User) -> Company:
+    company = db.scalar(select(Company).where(Company.id == company_id, Company.user_id == user.id))
     if company is None:
         raise HTTPException(404, "Company not found")
     return company
@@ -152,7 +152,7 @@ def get_company(
     db: Session = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
-    return _get_company(db, company_id)
+    return _get_company(db, company_id, user)
 
 
 @companies_router.patch("/{company_id}", response_model=CompanyOut)
@@ -162,7 +162,7 @@ def patch_company(
     db: Session = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
-    company = _get_company(db, company_id)
+    company = _get_company(db, company_id, user)
     for key, value in data.model_dump(exclude_unset=True).items():
         setattr(company, key, value)
     try:
@@ -180,7 +180,7 @@ def delete_company(
     db: Session = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
-    db.delete(_get_company(db, company_id))
+    db.delete(_get_company(db, company_id, user))
     db.commit()
 
 
@@ -203,7 +203,7 @@ def create_job(
     user: User = Depends(get_current_user),
 ):
     if data.company_id is not None:
-        _get_company(db, data.company_id)
+        _get_company(db, data.company_id, user)
     job = Job(user_id=user.id, **data.model_dump())
     db.add(job)
     db.commit()
@@ -269,7 +269,7 @@ def patch_job(
     job = _own_job(db, job_id, user)
     updates = data.model_dump(exclude_unset=True)
     if updates.get("company_id") is not None:
-        _get_company(db, updates["company_id"])
+        _get_company(db, updates["company_id"], user)
     for key, value in updates.items():
         setattr(job, key, value)
     if (
@@ -473,7 +473,7 @@ def stats(
     total_jobs = db.scalar(
         select(func.count()).select_from(Job).where(Job.user_id == user.id)
     )
-    total_companies = db.scalar(select(func.count()).select_from(Company))
+    total_companies = db.scalar(select(func.count()).select_from(Company).where(Company.user_id == user.id))
     rows = db.execute(
         select(Application.status, func.count())
         .join(Job, Application.job_id == Job.id)

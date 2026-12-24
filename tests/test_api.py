@@ -226,3 +226,21 @@ def test_user_isolation(client):
         ).status_code
         == 404
     )
+
+def test_company_isolation_and_same_name_allowed(client):
+    a=auth_headers(register(client,"ca@example.com")["access_token"]); b=auth_headers(register(client,"cb@example.com")["access_token"])
+    c=client.post("/companies",json={"name":"Cloud Gen","location":"Dhaka"},headers=a); assert c.status_code==201; cid=c.json()["id"]
+    assert client.get("/companies",headers=b).json()["total"]==0
+    assert client.get(f"/companies/{cid}",headers=b).status_code==404
+    assert client.patch(f"/companies/{cid}",json={"location":"X"},headers=b).status_code==404
+    assert client.delete(f"/companies/{cid}",headers=b).status_code==404
+    assert client.post("/jobs",json={"title":"T","company_id":cid},headers=b).status_code==404
+    assert client.post("/companies",json={"name":"Cloud Gen","location":"Dhaka"},headers=b).status_code==201
+    assert client.get("/stats",headers=a).json()["total_companies"]==1
+
+def test_auth_rate_limit(client,monkeypatch):
+    import app.ratelimit as rl
+    rl.reset_rate_limits(); monkeypatch.setattr(rl,"LIMIT",2)
+    for _ in range(2): assert client.post("/auth/login",json={"email":"x@example.com","password":"wrong123"}).status_code==401
+    assert client.post("/auth/login",json={"email":"x@example.com","password":"wrong123"}).status_code==429
+    rl.reset_rate_limits()
