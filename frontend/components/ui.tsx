@@ -1,5 +1,6 @@
 "use client";
-import { ReactNode, useEffect, useRef, useState } from "react";
+import { ReactNode, RefObject, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { STATUSES, Status } from "../lib/api";
 import { STAGE_LABEL, deadlineInfo } from "../lib/utils";
 
@@ -40,37 +41,73 @@ export const icons = {
   eye: "M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7zM12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6z",
 };
 
+export function PortalMenu({ anchorRef, open, onClose, align = "left", role, label, children }: {
+  anchorRef: RefObject<HTMLElement | null>; open: boolean; onClose: () => void;
+  align?: "left" | "right"; role: string; label: string; children: ReactNode;
+}) {
+  const menuRef = useRef<HTMLDivElement>(null);
+  const [pos, setPos] = useState<{ top: number; left: number } | null>(null);
+  useLayoutEffect(() => {
+    if (!open) { setPos(null); return; }
+    const anchor = anchorRef.current, menu = menuRef.current;
+    if (!anchor || !menu) return;
+    const r = anchor.getBoundingClientRect();
+    const w = menu.offsetWidth, h = menu.offsetHeight;
+    let left = align === "right" ? r.right - w : r.left;
+    left = Math.max(12, Math.min(left, window.innerWidth - w - 12));
+    let top = r.bottom + 6;
+    if (top + h > window.innerHeight - 80) top = r.top - h - 6;
+    top = Math.max(12, Math.min(top, window.innerHeight - h - 12));
+    setPos({ top, left });
+  }, [open, align, anchorRef]);
+  useEffect(() => {
+    if (!open) return;
+    const outside = (e: MouseEvent) => {
+      const t = e.target as Node;
+      if (!menuRef.current?.contains(t) && !anchorRef.current?.contains(t)) onClose();
+    };
+    const esc = (e: KeyboardEvent) => e.key === "Escape" && onClose();
+    const dismiss = () => onClose();
+    document.addEventListener("mousedown", outside);
+    document.addEventListener("keydown", esc);
+    window.addEventListener("resize", dismiss);
+    window.addEventListener("scroll", dismiss, true);
+    return () => {
+      document.removeEventListener("mousedown", outside);
+      document.removeEventListener("keydown", esc);
+      window.removeEventListener("resize", dismiss);
+      window.removeEventListener("scroll", dismiss, true);
+    };
+  }, [open, onClose, anchorRef]);
+  if (!open) return null;
+  return createPortal(
+    <div ref={menuRef} className="menu portalMenu" role={role} aria-label={label}
+      style={pos ? { top: pos.top, left: pos.left } : { top: 0, left: 0, visibility: "hidden" }}>
+      {children}
+    </div>, document.body);
+}
+
 export function StatusPill({ status }: { status: Status }) {
   return <span className={`pill st-${status}`}><span className="dot" aria-hidden="true" />{STAGE_LABEL[status]}</span>;
 }
 
 export function StatusPillSelect({ status, onChange, label }: { status: Status; onChange: (s: Status) => void; label: string }) {
   const [open, setOpen] = useState(false);
-  const ref = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    if (!open) return;
-    const close = (e: MouseEvent) => { if (!ref.current?.contains(e.target as Node)) setOpen(false); };
-    const esc = (e: KeyboardEvent) => e.key === "Escape" && setOpen(false);
-    document.addEventListener("mousedown", close);
-    document.addEventListener("keydown", esc);
-    return () => { document.removeEventListener("mousedown", close); document.removeEventListener("keydown", esc); };
-  }, [open ]);
+  const btnRef = useRef<HTMLButtonElement>(null);
   return (
-    <div className="statusSelect" ref={ref}>
-      <button type="button" className={`pill st-${status} pillBtn`} aria-haspopup="listbox" aria-expanded={open} aria-label={label} onClick={() => setOpen(!open)}>
+    <div className="statusSelect">
+      <button ref={btnRef} type="button" className={`pill st-${status} pillBtn`} aria-haspopup="listbox" aria-expanded={open} aria-label={label} onClick={() => setOpen(!open)}>
         <span className="dot" aria-hidden="true" />{STAGE_LABEL[status]}<Icon d={icons.chevD} size={12} />
       </button>
-      {open && (
-        <div className="menu" role="listbox" aria-label={label}>
-          {STATUSES.map((s) => (
-            <button key={s} type="button" role="option" aria-selected={s === status} className="menuItem"
-              onClick={() => { setOpen(false); if (s !== status) onChange(s); }}>
-              <span className={`dot st-${s}`} aria-hidden="true" />{STAGE_LABEL[s]}
-              {s === status && <span className="menuCheck"><Icon d={icons.check} size={13} /></span>}
-            </button>
-          ))}
-        </div>
-      )}
+      <PortalMenu anchorRef={btnRef} open={open} onClose={() => setOpen(false)} align="right" role="listbox" label={label}>
+        {STATUSES.map((s) => (
+          <button key={s} type="button" role="option" aria-selected={s === status} className="menuItem"
+            onClick={() => { setOpen(false); if (s !== status) onChange(s); }}>
+            <span className={`dot st-${s}`} aria-hidden="true" />{STAGE_LABEL[s]}
+            {s === status && <span className="menuCheck"><Icon d={icons.check} size={13} /></span>}
+          </button>
+        ))}
+      </PortalMenu>
     </div>
   );
 }

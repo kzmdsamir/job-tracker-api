@@ -108,6 +108,11 @@ html[data-theme="dark"] .pill.st-rejected{background:#4C0519;color:#FDA4AF}
   border:1px solid var(--border);border-radius:10px;box-shadow:var(--shadow-float);padding:5px;
   display:flex;flex-direction:column;animation:pop .15s ease}
 .menu.right{left:auto;right:0}
+.menu.portalMenu{position:fixed;z-index:9999;margin:0}
+.jobCard.is-menu-open{position:relative;z-index:60}
+.column:has(.is-menu-open){position:relative;z-index:60}
+html[data-theme="dark"] .dotsBtn{color:#94A3B8}
+html[data-theme="dark"] .dotsBtn:hover{color:#F8FAFC}
 @keyframes pop{from{opacity:0;transform:translateY(-3px)}to{opacity:1;transform:none}}
 .menuItem{display:flex;align-items:center;gap:9px;width:100%;text-align:left;background:none;border:0;
   padding:8px 10px;border-radius:7px;font-size:13px;font-weight:550;color:var(--text);cursor:pointer;min-height:36px}
@@ -196,15 +201,17 @@ html[data-theme="dark"] .kpi.danger .kpiValue,html[data-theme="dark"] .kpi.dange
 .kanban::-webkit-scrollbar-thumb{background:var(--border);border-radius:9999px}
 .column{background:var(--surface-2);border:1px solid var(--border);border-radius:var(--r-col);
   padding:10px;display:flex;flex-direction:column;gap:10px;min-height:180px;transition:border-color .15s,background .15s;
-  width:310px;flex:0 0 310px;min-width:0}
+  width:310px;flex:0 0 310px;min-width:0;max-height:max(420px,calc(100dvh - 300px))}
 @media (min-width:1280px){.column{width:320px;flex-basis:320px}}
 .column.dropOver{border-color:var(--accent);background:var(--accent-soft)}
-.colHead{display:flex;align-items:center;gap:8px;padding:2px 4px}
+.colHead{display:flex;align-items:center;gap:8px;padding:2px 4px;flex:none;position:sticky;top:0;z-index:6;background:var(--surface-2)}
 .colHead b{font-size:13px}
 .colCount{color:var(--muted);font-size:12px;background:var(--surface);border:1px solid var(--border);
   border-radius:9999px;padding:0 8px;line-height:19px}
 .colAdd{margin-left:auto}
-.columnBody{display:flex;flex-direction:column;gap:10px}
+.columnBody{display:flex;flex-direction:column;gap:10px;overflow-y:auto;min-height:0;padding-right:2px;scrollbar-width:thin}
+.columnBody::-webkit-scrollbar{width:6px}
+.columnBody::-webkit-scrollbar-thumb{background:var(--border);border-radius:9999px}
 .emptyCol{border:1.5px dashed var(--border);background:transparent;border-radius:var(--r-card);
   color:var(--muted);font-size:12.5px;font-weight:550;padding:18px 10px;cursor:pointer;min-height:64px;width:100%}
 .emptyCol:hover{border-color:var(--accent);color:var(--accent)}
@@ -380,7 +387,8 @@ tbody tr{transition:background .12s} tbody tr:hover{background:var(--surface-2)}
 .bottomNav{display:none}
 
 @media (max-width:1023px){
-  .appShell,.appShell.collapsed{grid-template-columns:minmax(0,1fr)}
+  .appShell,.appShell.collapsed{grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(0,1fr);align-content:start}
+  .main{margin-top:0;align-self:start}
   .sidebar{display:none}
   .mobileBar{display:flex;align-items:center;justify-content:space-between;gap:12px;
     position:sticky;top:0;z-index:50;padding:10px 16px;background:var(--frost);
@@ -404,7 +412,7 @@ tbody tr{transition:background .12s} tbody tr:hover{background:var(--surface-2)}
     color:var(--text-2);cursor:pointer;min-height:40px}
   .stageJumpPill.active{background:var(--accent-soft);border-color:var(--accent);color:var(--accent)}
   .kanban{scroll-snap-type:x mandatory;margin:0 -16px;padding:0 16px 14px;scroll-padding-left:16px;gap:12px}
-  .column{width:min(84vw,340px);flex:0 0 min(84vw,340px);scroll-snap-align:center}
+  .column{width:min(84vw,340px);flex:0 0 min(84vw,340px);scroll-snap-align:center;max-height:max(380px,calc(100dvh - 280px))}
   .jobCard{cursor:default}
   .bottomNav{display:grid;grid-template-columns:repeat(4,1fr);position:fixed;left:12px;right:12px;
     bottom:calc(12px + env(safe-area-inset-bottom));z-index:50;

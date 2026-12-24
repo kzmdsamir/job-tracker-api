@@ -1,8 +1,8 @@
 "use client";
-import { useEffect, useRef, useState } from "react";
+import { useRef, useState } from "react";
 import type { Application, Status } from "../lib/api";
 import { JobExtras, deadlineInfo, extractTech, fmtDateShort, fmtSalary, hashHue, companyInitials, inferWorkMode } from "../lib/utils";
-import { Icon, StatusPillSelect, icons } from "./ui";
+import { Icon, PortalMenu, StatusPillSelect, icons } from "./ui";
 
 export interface CardActions {
   onMove: (app: Application, s: Status) => void;
@@ -19,7 +19,7 @@ export default function JobCard({ app, extras, actions, dragging, onDragStart, o
   const [menu, setMenu] = useState(false);
   const [editingNext, setEditingNext] = useState(false);
   const [nextText, setNextText] = useState(app.next_step || "");
-  const menuRef = useRef<HTMLDivElement>(null);
+  const menuBtnRef = useRef<HTMLButtonElement>(null);
   const job = app.job;
   const companyName = job?.company?.name || "No company";
   const hue = hashHue(companyName);
@@ -28,15 +28,8 @@ export default function JobCard({ app, extras, actions, dragging, onDragStart, o
   const workMode = inferWorkMode(job?.location || null, extras);
   const dl = job?.deadline ? deadlineInfo(job.deadline) : null;
 
-  useEffect(() => {
-    if (!menu) return;
-    const close = (e: MouseEvent) => { if (!menuRef.current?.contains(e.target as Node)) setMenu(false); };
-    document.addEventListener("mousedown", close);
-    return () => document.removeEventListener("mousedown", close);
-  }, [menu]);
-
   return (
-    <article className={`jobCard ${dragging ? "dragging" : ""}`} draggable
+    <article className={`jobCard ${dragging ? "dragging" : ""} ${menu ? "is-menu-open" : ""}`} draggable
       onDragStart={(e) => { e.dataTransfer.setData("text/plain", String(app.id)); e.dataTransfer.effectAllowed = "move"; onDragStart?.(); }}
       onDragEnd={onDragEnd} aria-label={`${job?.title || "Job"} at ${companyName}`}>
       <div className="cardTop">
@@ -47,19 +40,17 @@ export default function JobCard({ app, extras, actions, dragging, onDragStart, o
           <h3>{job?.title || `Job #${app.job_id}`}</h3>
           <p>{companyName}</p>
         </div>
-        <div className="cardMenu" ref={menuRef}>
-          <button type="button" className="iconBtn small" aria-label={`Actions for ${job?.title || "job"}`} aria-haspopup="menu" aria-expanded={menu} onClick={() => setMenu(!menu)}>
+        <div className="cardMenu">
+          <button ref={menuBtnRef} type="button" className="iconBtn small dotsBtn" aria-label={`Actions for ${job?.title || "job"}`} aria-haspopup="menu" aria-expanded={menu} onClick={() => setMenu(!menu)}>
             <Icon d={icons.dots} />
           </button>
-          {menu && (
-            <div className="menu right" role="menu">
+          <PortalMenu anchorRef={menuBtnRef} open={menu} onClose={() => setMenu(false)} align="right" role="menu" label={`Actions for ${job?.title || "job"}`}>
               <button type="button" role="menuitem" className="menuItem" onClick={() => { setMenu(false); actions.onEdit(app); }}><Icon d={icons.eye} size={14} />View details</button>
               {job?.source_url && <a role="menuitem" className="menuItem" href={job.source_url} target="_blank" rel="noreferrer" onClick={() => setMenu(false)}><Icon d={icons.external} size={14} />Open job link</a>}
               <button type="button" role="menuitem" className="menuItem" onClick={() => { setMenu(false); actions.onEdit(app); }}><Icon d={icons.edit} size={14} />Edit</button>
               <button type="button" role="menuitem" className="menuItem" onClick={() => { setMenu(false); actions.onDuplicate(app); }}><Icon d={icons.copy} size={14} />Duplicate</button>
               <button type="button" role="menuitem" className="menuItem dangerItem" onClick={() => { setMenu(false); actions.onDelete(app); }}><Icon d={icons.trash} size={14} />Delete</button>
-            </div>
-          )}
+          </PortalMenu>
         </div>
       </div>
 
@@ -90,7 +81,7 @@ export default function JobCard({ app, extras, actions, dragging, onDragStart, o
       <div className="cardFoot">
         <div className="cardDates">
           {dl && <span className={`deadline ${dl.tone}`}><Icon d={icons.clock} size={11} />{dl.label}</span>}
-          {app.applied_at && <span className="appliedDate mono">Applied {fmtDateShort(app.applied_at)}</span>}
+          {app.applied_at && <span className="appliedDate mono">{app.status === "saved" ? "Saved" : "Applied"} {fmtDateShort(app.applied_at)}</span>}
         </div>
         <StatusPillSelect status={app.status} label={`Status for ${job?.title || "job"}`} onChange={(s) => actions.onMove(app, s)} />
       </div>
