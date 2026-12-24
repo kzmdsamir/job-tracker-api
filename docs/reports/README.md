@@ -5,6 +5,7 @@ Naming: `YYYY-MM-DD-<topic>-report.md`, newest first.
 
 | Date | Report | Result |
 |---|---|---|
+| 2026-12-25 | [MCP Phase 1 PAT](2026-12-25-mcp-phase1-pat-report.md) | Local read-only stdio MCP, scoped PATs, 23+3 tests |
 | 2026-12-25 | [Desktop pro upgrade](2026-12-25-desktop-pro-upgrade-report.md) | Sidebar >=768px, desktop tables, ⋮ menus, 272px kanban, 56-combo QA |
 | 2026-12-25 | [Design Round 3 screenshot fixes](2026-12-25-design-round3-screenshot-fixes-report.md) | Dropdown portal, 980px gap, Saved label, sticky headers, 10-combo QA |
 | 2026-12-25 | [Applied jobs import](2026-12-25-applied-jobs-import-report.md) | 29 applied jobs imported from CV Audit sheet, 1 duplicate skipped |

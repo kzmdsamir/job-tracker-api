@@ -70,3 +70,15 @@ def decode_access_token(token: str) -> dict | None:
         return jwt.decode(token, JWT_SECRET, algorithms=[JWT_ALGORITHM])
     except jwt.PyJWTError:
         return None
+
+
+PAT_PREFIX = "jt_pat_"
+PAT_SCOPES = {"tracker:read", "tracker:write"}
+
+
+def create_personal_access_token() -> str:
+    return PAT_PREFIX + secrets.token_urlsafe(32)
+
+
+def hash_personal_access_token(token: str) -> str:
+    return hashlib.sha256(token.encode()).hexdigest()

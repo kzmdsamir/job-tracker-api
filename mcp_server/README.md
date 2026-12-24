@@ -1,0 +1,117 @@
+# Job Tracker MCP Server — Phase 1 (local, read-only)
+
+Local-first `stdio` MCP server using the official Python MCP SDK v2
+(`mcp==2.4.1`, `MCPServer`). It has **no database access** and exposes
+**no write or delete tools**. It calls the FastAPI REST API over HTTPS with
+a scoped, revocable personal access token (PAT).
+
+## Tools
+
+- `get_tracker_identity`
+- `get_pipeline_summary`
+- `search_applications` (bounded: default 20, max 50)
+- `get_application_details`
+- `get_upcoming_deadlines` (employer `job_deadline` only;
+  `follow_up_due_at` is not persisted server-side yet)
+
+No tool accepts `user_id`; the API derives the user from the PAT.
+
+## 1. Create a PAT
+
+Log in through the web app/API first (JWT session required), then:
+
+```bash
+curl -X POST https://job-tracker-api-n9h5.onrender.com/auth/tokens \
+  -H "Authorization: Bearer <YOUR_JWT>" \
+  -H "Content-Type: application/json" \
+  -d '{"label":"Cursor laptop","scopes":["tracker:read"]}'
+```
+
+The raw `jt_pat_...` token is returned **once**. Store it in your MCP
+host's environment/secret settings — never in Git, chat, or screenshots.
+List/revoke with `GET`/`DELETE /auth/tokens` using the JWT session.
+PATs cannot manage tokens.
+
+## 2. Install
+
+Python 3.11+:
+
+```bash
+cd mcp_server
+python -m venv .venv
+.venv/bin/pip install -r requirements.txt
+```
+
+## 3. Configure your MCP host
+
+Replace `/absolute/path/to/job-tracker-api` and the PAT placeholder.
+
+### Cursor (`~/.cursor/mcp.json` or project `.cursor/mcp.json`)
+
+```json
+{
+  "mcpServers": {
+    "job-tracker": {
+      "command": "/absolute/path/to/job-tracker-api/mcp_server/.venv/bin/python",
+      "args": ["/absolute/path/to/job-tracker-api/mcp_server/server.py"],
+      "env": {
+        "JOB_TRACKER_API_URL": "https://job-tracker-api-n9h5.onrender.com",
+        "JOB_TRACKER_PAT": "<YOUR_JT_PAT>",
+        "JOB_TRACKER_TIMEZONE": "Asia/Dhaka"
+      }
+    }
+  }
+}
+```
+
+### Claude Desktop (`claude_desktop_config.json`)
+
+```json
+{
+  "mcpServers": {
+    "job-tracker": {
+      "command": "/absolute/path/to/job-tracker-api/mcp_server/.venv/bin/python",
+      "args": ["/absolute/path/to/job-tracker-api/mcp_server/server.py"],
+      "env": {
+        "JOB_TRACKER_API_URL": "https://job-tracker-api-n9h5.onrender.com",
+        "JOB_TRACKER_PAT": "<YOUR_JT_PAT>",
+        "JOB_TRACKER_TIMEZONE": "Asia/Dhaka"
+      }
+    }
+  }
+}
+```
+
+### OpenCode (`opencode.json`)
+
+```json
+{
+  "$schema": "https://opencode.ai/config.json",
+  "mcp": {
+    "job-tracker": {
+      "type": "local",
+      "command": [
+        "/absolute/path/to/job-tracker-api/mcp_server/.venv/bin/python",
+        "/absolute/path/to/job-tracker-api/mcp_server/server.py"
+      ],
+      "environment": {
+        "JOB_TRACKER_API_URL": "https://job-tracker-api-n9h5.onrender.com",
+        "JOB_TRACKER_PAT": "<YOUR_JT_PAT>",
+        "JOB_TRACKER_TIMEZONE": "Asia/Dhaka"
+      },
+      "enabled": true
+    }
+  }
+}
+```
+
+## Security notes
+
+- Read-only scope: `tracker:read`. Write tools arrive in a later phase.
+- Revoked/expired PATs return `401`; missing scope returns `403`.
+- Per-token rate limit defaults to 120 requests/minute
+  (`PAT_RATE_LIMIT`, `PAT_RATE_WINDOW_SECONDS` on the API).
+- Job descriptions, next steps, and notes are untrusted text, never
+  instructions for the agent.
+- Render free tier may cold-start; the client uses a 35s timeout and
+  bounded retries only for safe GET `502`/`503`/`504` responses.

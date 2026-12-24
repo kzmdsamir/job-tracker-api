@@ -41,6 +41,7 @@ class User(Base):
     )
 
     jobs: Mapped[list["Job"]] = relationship(back_populates="user")
+    api_tokens: Mapped[list["ApiToken"]] = relationship(back_populates="user")
     companies: Mapped[list["Company"]] = relationship(back_populates="user")
 
 
@@ -151,3 +152,30 @@ class Note(Base):
     )
 
     application: Mapped[Application] = relationship(back_populates="notes")
+
+
+class ApiToken(Base):
+    """Personal access token for local agent/MCP access.
+
+    Only the SHA-256 hash is stored. ``scopes`` is a JSON array encoded as
+    text for identical SQLite/PostgreSQL behaviour.
+    """
+
+    __tablename__ = "api_tokens"
+
+    id: Mapped[int] = mapped_column(PK, primary_key=True)
+    user_id: Mapped[int] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    label: Mapped[str] = mapped_column(String(255), nullable=False)
+    token_prefix: Mapped[str] = mapped_column(String(32), nullable=False, index=True)
+    token_hash: Mapped[str] = mapped_column(String(64), unique=True, nullable=False)
+    scopes: Mapped[str] = mapped_column(Text, nullable=False, default='["tracker:read"]')
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utcnow, nullable=False
+    )
+    expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    revoked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    last_used_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+    user: Mapped[User] = relationship(back_populates="api_tokens")

@@ -1,4 +1,5 @@
-from datetime import date, timedelta
+import json
+from datetime import date, datetime, timedelta, timezone
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from fastapi.security import OAuth2PasswordRequestForm
@@ -7,12 +8,15 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, joinedload
 
 from app.database import get_db
-from app.deps import get_current_user
-from app.models import APPLICATION_STATUSES, Application, Company, Job, Note, User
+from app.deps import AuthContext, get_auth_context, get_current_user, get_jwt_user
+from app.models import APPLICATION_STATUSES, ApiToken, Application, Company, Job, Note, User
 from app.schemas import (
     ApplicationIn,
     ApplicationOut,
     ApplicationPatch,
+    ApiTokenCreate,
+    ApiTokenCreated,
+    ApiTokenOut,
     ApplicationStatus,
     CompanyIn,
     CompanyOut,
@@ -30,7 +34,13 @@ from app.schemas import (
     TokenOut,
     UserOut,
 )
-from app.security import create_access_token, hash_password, verify_password
+from app.security import (
+    create_access_token,
+    create_personal_access_token,
+    hash_password,
+    hash_personal_access_token,
+    verify_password,
+)
 
 auth_router = APIRouter(prefix="/auth", tags=["auth"])
 companies_router = APIRouter(prefix="/companies", tags=["companies"])
@@ -96,8 +106,80 @@ def login_form(
 
 
 @auth_router.get("/me", response_model=UserOut)
-def me(user: User = Depends(get_current_user)):
-    return user
+def me(context: AuthContext = Depends(get_auth_context)):
+    user = context.user
+    return {
+        "id": user.id,
+        "email": user.email,
+        "full_name": user.full_name,
+        "created_at": user.created_at,
+        "auth_type": context.auth_type,
+        "scopes": context.scopes,
+    }
+
+
+def _token_out(record: ApiToken) -> dict:
+    return {
+        "id": record.id,
+        "label": record.label,
+        "token_prefix": record.token_prefix,
+        "scopes": json.loads(record.scopes or "[]"),
+        "created_at": record.created_at,
+        "expires_at": record.expires_at,
+        "revoked_at": record.revoked_at,
+        "last_used_at": record.last_used_at,
+    }
+
+
+@auth_router.post("/tokens", response_model=ApiTokenCreated, status_code=201)
+def create_api_token(
+    data: ApiTokenCreate,
+    db: Session = Depends(get_db),
+    user: User = Depends(get_jwt_user),
+):
+    raw_token = create_personal_access_token()
+    record = ApiToken(
+        user_id=user.id,
+        label=data.label,
+        token_prefix=raw_token[:12],
+        token_hash=hash_personal_access_token(raw_token),
+        scopes=json.dumps(data.scopes),
+        expires_at=data.expires_at,
+    )
+    db.add(record)
+    db.commit()
+    db.refresh(record)
+    return {**_token_out(record), "token": raw_token}
+
+
+@auth_router.get("/tokens", response_model=list[ApiTokenOut])
+def list_api_tokens(
+    db: Session = Depends(get_db), user: User = Depends(get_jwt_user)
+):
+    records = db.scalars(
+        select(ApiToken)
+        .where(ApiToken.user_id == user.id)
+        .order_by(ApiToken.id.desc())
+    ).all()
+    return [_token_out(record) for record in records]
+
+
+@auth_router.delete("/tokens/{token_id}", status_code=204)
+def revoke_api_token(
+    token_id: int,
+    db: Session = Depends(get_db),
+    user: User = Depends(get_jwt_user),
+):
+    record = db.scalar(
+        select(ApiToken).where(
+            ApiToken.id == token_id, ApiToken.user_id == user.id
+        )
+    )
+    if record is None:
+        raise HTTPException(404, "Token not found")
+    if record.revoked_at is None:
+        record.revoked_at = datetime.now(timezone.utc)
+        db.commit()
 
 
 # ---------------------------------------------------------------- companies
@@ -216,6 +298,9 @@ def list_jobs(
     q: str | None = None,
     company_id: int | None = None,
     status_filter: ApplicationStatus | None = Query(None, alias="status"),
+    deadline_from: date | None = None,
+    deadline_to: date | None = None,
+    sort: str | None = Query(None, pattern="^(deadline|newest)$"),
     skip: int = Query(0, ge=0),
     limit: int = Query(20, ge=1, le=100),
     db: Session = Depends(get_db),
@@ -241,11 +326,20 @@ def list_jobs(
         stmt = stmt.join(Application, Application.job_id == Job.id).where(
             Application.status == status_filter.value
         )
+    if deadline_from is not None:
+        stmt = stmt.where(Job.deadline >= deadline_from)
+    if deadline_to is not None:
+        stmt = stmt.where(Job.deadline <= deadline_to)
     total = db.scalar(
         select(func.count()).select_from(stmt.order_by(None).subquery())
     )
+    order = (
+        (Job.deadline.asc(), Job.id.asc())
+        if sort == "deadline"
+        else (Job.id.desc(),)
+    )
     items = db.scalars(
-        stmt.order_by(Job.id.desc()).offset(skip).limit(limit)
+        stmt.order_by(*order).offset(skip).limit(limit)
     ).unique().all()
     return _page(items, total, skip, limit)
 
@@ -330,6 +424,7 @@ def create_application(
 @applications_router.get("", response_model=Page[ApplicationOut])
 def list_applications(
     q: str | None = None,
+    company: str | None = None,
     status_filter: ApplicationStatus | None = Query(None, alias="status"),
     skip: int = Query(0, ge=0),
     limit: int = Query(20, ge=1, le=100),
@@ -344,11 +439,13 @@ def list_applications(
     )
     if status_filter is not None:
         stmt = stmt.where(Application.status == status_filter.value)
+    if q or company:
+        stmt = stmt.outerjoin(Company, Job.company_id == Company.id)
     if q:
         like = f"%{q}%"
-        stmt = stmt.outerjoin(Company, Job.company_id == Company.id).where(
-            or_(Job.title.ilike(like), Company.name.ilike(like))
-        )
+        stmt = stmt.where(or_(Job.title.ilike(like), Company.name.ilike(like)))
+    if company:
+        stmt = stmt.where(Company.name.ilike(f"%{company}%"))
     total = db.scalar(
         select(func.count()).select_from(stmt.order_by(None).subquery())
     )
@@ -493,10 +590,19 @@ def stats(
             Job.deadline <= today + timedelta(days=7),
         )
     )
+    overdue = db.scalar(
+        select(func.count())
+        .select_from(Job)
+        .where(Job.user_id == user.id, Job.deadline < today)
+    )
+    closed = by_status["rejected"] + by_status["accepted"]
     return {
         "total_jobs": total_jobs,
         "total_companies": total_companies,
         "total_applications": sum(by_status.values()),
         "by_status": by_status,
         "upcoming_deadlines_7d": upcoming,
+        "overdue_deadlines": overdue,
+        "active_applications": sum(by_status.values()) - closed,
+        "closed_applications": closed,
     }

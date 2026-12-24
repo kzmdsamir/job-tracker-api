@@ -10,7 +10,7 @@ Stack: Python, FastAPI, PostgreSQL, SQLAlchemy, Pydantic, JWT, Docker, pytest, N
 | Service | URL |
 |---|---|
 | Frontend dashboard (Vercel) | https://job-tracker-api-two.vercel.app |
-| Backend API (Render, v0.7.0 after migration+redeploy) | https://job-tracker-api-n9h5.onrender.com |
+| Backend API (Render, v0.8.0 after migration+redeploy) | https://job-tracker-api-n9h5.onrender.com |
 | API docs (Swagger) | https://job-tracker-api-n9h5.onrender.com/docs |
 | Health | https://job-tracker-api-n9h5.onrender.com/health |
 | DB health | https://job-tracker-api-n9h5.onrender.com/health/db |
@@ -143,3 +143,13 @@ Live frontend: https://job-tracker-api-two.vercel.app (Vercel, root `frontend/`,
 `NEXT_PUBLIC_API_URL=https://job-tracker-api-n9h5.onrender.com`).
 Live backend: https://job-tracker-api-n9h5.onrender.com (Render, v0.6.0).
 Deploy report: [docs/reports/2026-12-24-day6-frontend-deploy-report.md](docs/reports/2026-12-24-day6-frontend-deploy-report.md)
+
+
+## Phase 1 MCP (local, read-only)
+
+Scoped personal access tokens (`/auth/tokens`, JWT session required to
+create/list/revoke) plus a local `stdio` MCP server in `mcp_server/`
+(official Python MCP SDK v2, `MCPServer`, pinned `mcp==2.4.1`).
+Five read-only tools, no database access, no write/delete tools.
+**Deploy order: run `migrations/2026-12-25_api_tokens.sql` in Supabase
+first, then redeploy Render v0.8.0.** Setup: `mcp_server/README.md`.

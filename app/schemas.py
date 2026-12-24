@@ -1,4 +1,4 @@
-from datetime import date, datetime
+from datetime import date, datetime, timezone
 from enum import Enum
 
 from typing import Generic, TypeVar
@@ -45,6 +45,57 @@ class UserOut(BaseModel):
     email: str
     full_name: str | None
     created_at: datetime
+    auth_type: str | None = None
+    scopes: list[str] | None = None
+
+
+class ApiTokenCreate(BaseModel):
+    label: str = Field(min_length=1, max_length=255)
+    scopes: list[str] = Field(default_factory=lambda: ["tracker:read"])
+    expires_at: datetime | None = None
+
+    @field_validator("label")
+    @classmethod
+    def _label(cls, value: str) -> str:
+        value = value.strip()
+        if not value:
+            raise ValueError("label must not be blank")
+        return value
+
+    @field_validator("scopes")
+    @classmethod
+    def _scopes(cls, value: list[str]) -> list[str]:
+        allowed = {"tracker:read", "tracker:write"}
+        cleaned = list(dict.fromkeys(value))
+        if not cleaned or not set(cleaned).issubset(allowed):
+            raise ValueError("scopes must contain tracker:read and/or tracker:write")
+        return cleaned
+
+    @field_validator("expires_at")
+    @classmethod
+    def _expires(cls, value: datetime | None) -> datetime | None:
+        if value is None:
+            return None
+        if value.tzinfo is None:
+            value = value.replace(tzinfo=timezone.utc)
+        if value <= datetime.now(timezone.utc):
+            raise ValueError("expires_at must be in the future")
+        return value
+
+
+class ApiTokenOut(BaseModel):
+    id: int
+    label: str
+    token_prefix: str
+    scopes: list[str]
+    created_at: datetime
+    expires_at: datetime | None
+    revoked_at: datetime | None
+    last_used_at: datetime | None
+
+
+class ApiTokenCreated(ApiTokenOut):
+    token: str
 
 
 class TokenOut(BaseModel):
@@ -190,3 +241,6 @@ class StatsOut(BaseModel):
     total_applications: int
     by_status: dict[str, int]
     upcoming_deadlines_7d: int
+    overdue_deadlines: int = 0
+    active_applications: int = 0
+    closed_applications: int = 0
