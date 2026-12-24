@@ -87,6 +87,31 @@ export function PortalMenu({ anchorRef, open, onClose, align = "left", role, lab
     </div>, document.body);
 }
 
+export interface OverflowItem { label: string; icon: string; danger?: boolean; href?: string; onClick?: () => void }
+export function OverflowMenu({ label, items }: { label: string; items: OverflowItem[] }) {
+  const [open, setOpen] = useState(false);
+  const btnRef = useRef<HTMLButtonElement>(null);
+  return (
+    <div className="cardMenu">
+      <button ref={btnRef} type="button" className="iconBtn small dotsBtn" aria-label={label} aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen(!open)}>
+        <Icon d={icons.dots} />
+      </button>
+      <PortalMenu anchorRef={btnRef} open={open} onClose={() => setOpen(false)} align="right" role="menu" label={label}>
+        {items.map((item) => item.href ? (
+          <a key={item.label} role="menuitem" className={`menuItem ${item.danger ? "dangerItem" : ""}`} href={item.href} target="_blank" rel="noreferrer" onClick={() => setOpen(false)}>
+            <Icon d={item.icon} size={14} />{item.label}
+          </a>
+        ) : (
+          <button key={item.label} type="button" role="menuitem" className={`menuItem ${item.danger ? "dangerItem" : ""}`}
+            onClick={() => { setOpen(false); item.onClick?.(); }}>
+            <Icon d={item.icon} size={14} />{item.label}
+          </button>
+        ))}
+      </PortalMenu>
+    </div>
+  );
+}
+
 export function StatusPill({ status }: { status: Status }) {
   return <span className={`pill st-${status}`}><span className="dot" aria-hidden="true" />{STAGE_LABEL[status]}</span>;
 }

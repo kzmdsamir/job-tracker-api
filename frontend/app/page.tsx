@@ -5,7 +5,7 @@ import {
   JobExtras, NEXT_STAGE, STAGE_LABEL, deadlineInfo, fmtDate, fmtSalary, hashHue,
   companyInitials, inferWorkMode, loadExtras, relDays, saveExtras, todayISO,
 } from "../lib/utils";
-import { ConfirmDialog, DeadlineBadge, EmptyState, Icon, SkeletonBoard, Spinner, StatusPill, StatusPillSelect, Toast, Toasts, icons } from "../components/ui";
+import { ConfirmDialog, DeadlineBadge, EmptyState, Icon, OverflowMenu, SkeletonBoard, Spinner, StatusPill, StatusPillSelect, Toast, Toasts, icons } from "../components/ui";
 import KpiStrip from "../components/KpiStrip";
 import PipelineToolbar, { EMPTY_FILTERS, Filters } from "../components/PipelineToolbar";
 import JobCard from "../components/JobCard";
@@ -622,7 +622,7 @@ export default function Home() {
                           <td className="nextCell">{app.next_step || "–"}</td>
                           <td><div className="rowActions">
                             {app.job && <button type="button" className="btn quiet small" onClick={() => openDrawer(formForJob(app.job!), app.job!.id)}>Edit</button>}
-                            {app.job && <button type="button" className="btn danger small" onClick={() => askDeleteJob(app.job!, app)}>Delete</button>}
+                            {app.job && <OverflowMenu label={`More actions for ${app.job.title}`} items={[{ label: "Delete", icon: icons.trash, danger: true, onClick: () => askDeleteJob(app.job!, app) }]} />}
                           </div></td>
                         </tr>
                       ))}
@@ -647,7 +647,7 @@ export default function Home() {
                       {app.next_step && <p className="nextCallout"><span>Next</span>{app.next_step}</p>}
                       <div className="rowActions">
                         {app.job && <button type="button" className="btn quiet small" onClick={() => openDrawer(formForJob(app.job!), app.job!.id)}>Edit</button>}
-                        {app.job && <button type="button" className="btn danger small" onClick={() => askDeleteJob(app.job!, app)}>Delete</button>}
+                        {app.job && <OverflowMenu label={`More actions for ${app.job.title}`} items={[{ label: "Delete", icon: icons.trash, danger: true, onClick: () => askDeleteJob(app.job!, app) }]} />}
                       </div>
                     </article>
                   ))}
@@ -678,7 +678,49 @@ export default function Home() {
                 </select>
               </label>
             </div>
-            <div className="list">
+            <div className="tableWrap desktopTable">
+              <table className="dataTable">
+                <colgroup><col style={{ width: "28%" }} /><col style={{ width: "14%" }} /><col style={{ width: "12%" }} /><col style={{ width: "11%" }} /><col style={{ width: "11%" }} /><col style={{ width: "24%" }} /></colgroup>
+                <thead><tr><th>Company &amp; Role</th><th>Location / Mode</th><th>Salary</th><th>Deadline</th><th>Stage</th><th>Next Action</th></tr></thead>
+                <tbody>
+                  {filteredJobs.length === 0
+                    ? <tr><td colSpan={6}><EmptyState title="No jobs found" body="Add a job, or clear the current filters."
+                        action={<button type="button" className="btn primary" onClick={() => openDrawer(EMPTY_JOB_FORM, null)}>Add job</button>} /></td></tr>
+                    : filteredJobs.map((job) => {
+                      const app = appByJob.get(job.id);
+                      const ex = extras[String(job.id)];
+                      const salary = fmtSalary(job.salary_min, job.salary_max, ex?.currency);
+                      const next = app ? NEXT_STAGE[app.status] : undefined;
+                      const mode = inferWorkMode(job.location, ex);
+                      return (
+                        <tr key={job.id}>
+                          <td><div className="roleCell">
+                            <span className="monogram" style={{ background: `hsl(${hashHue(job.company?.name || job.title)} 65% 90%)`, color: `hsl(${hashHue(job.company?.name || job.title)} 55% 32%)` }} aria-hidden="true">{companyInitials(job.company?.name || job.title)}</span>
+                            <div className="listMain"><b title={job.title}>{job.title}</b><small>{job.company?.name || "No company"}</small></div>
+                          </div></td>
+                          <td>{job.location || mode || <span className="mutedCell">—</span>}{job.location && mode && mode.toLowerCase() !== job.location.toLowerCase() && <small className="cellSub">{mode}</small>}</td>
+                          <td className="mono">{salary || <span className="mutedCell">—</span>}</td>
+                          <td>{job.deadline ? <DeadlineBadge iso={job.deadline} /> : <span className="mutedCell">—</span>}</td>
+                          <td>{app ? <StatusPillSelect status={app.status} label={`Status for ${job.title}`} onChange={(st) => void moveStatus(app, st)} /> : <span className="mutedCell">Not tracked</span>}</td>
+                          <td><div className="rowActions">
+                            {!app && <button type="button" className="btn quiet small" onClick={() => void markApplied(job)}>Mark applied</button>}
+                            {app && next && app.status !== "saved" && <button type="button" className="btn quiet small" onClick={() => void moveStatus(app, next)}>Move to {STAGE_LABEL[next]}</button>}
+                            {app && app.status === "saved" && <button type="button" className="btn quiet small" onClick={() => void moveStatus(app, "applied")}>Mark applied</button>}
+                            <button type="button" className="btn quiet small" onClick={() => openDrawer(formForJob(job), job.id)}>Edit</button>
+                            <OverflowMenu label={`More actions for ${job.title}`} items={[
+                              ...(job.source_url ? [{ label: "Open source", icon: icons.external, href: job.source_url }] : []),
+                              { label: "Delete", icon: icons.trash, danger: true, onClick: () => askDeleteJob(job, app) },
+                            ]} />
+                          </div></td>
+                        </tr>
+                      );
+                    })}
+                </tbody>
+              </table>
+              <div className="tableFoot"><span>Showing <span className="mono">{filteredJobs.length}</span> of <span className="mono">{jobs.length}</span></span>
+                {filteredJobs.length !== jobs.length && <button type="button" className="resetLink" onClick={() => setFilters(EMPTY_FILTERS)}>Reset filters</button>}</div>
+            </div>
+            <div className="list mobileList">
               {filteredJobs.length === 0
                 ? <EmptyState title="No jobs found" body="Add a job, or clear the current filters."
                     action={<button type="button" className="btn primary" onClick={() => openDrawer(EMPTY_JOB_FORM, null)}>Add job</button>} />
@@ -703,7 +745,6 @@ export default function Home() {
                       </div>
                       {app && <StatusPill status={app.status} />}
                       <div className="rowActions">
-                        {job.source_url && <a className="btn quiet small" href={job.source_url} target="_blank" rel="noreferrer">Source</a>}
                         {!app && <button type="button" className="btn quiet small" onClick={() => void markApplied(job)}>Mark applied</button>}
                         {app && next && app.status !== "saved" && (
                           <button type="button" className="btn quiet small" onClick={() => void moveStatus(app, next)}>Move to {STAGE_LABEL[next]}</button>
@@ -712,7 +753,10 @@ export default function Home() {
                           <button type="button" className="btn quiet small" onClick={() => void moveStatus(app, "applied")}>Mark applied</button>
                         )}
                         <button type="button" className="btn quiet small" onClick={() => openDrawer(formForJob(job), job.id)}>Edit</button>
-                        <button type="button" className="btn danger small" onClick={() => askDeleteJob(job, app)}>Delete</button>
+                        <OverflowMenu label={`More actions for ${job.title}`} items={[
+                          ...(job.source_url ? [{ label: "Open source", icon: icons.external, href: job.source_url }] : []),
+                          { label: "Delete", icon: icons.trash, danger: true, onClick: () => askDeleteJob(job, app) },
+                        ]} />
                       </div>
                     </div>
                   );
@@ -758,7 +802,7 @@ export default function Home() {
                         {c.website && <a className="iconBtn small" href={c.website} target="_blank" rel="noreferrer" aria-label={`${c.name} website`}><Icon d={icons.globe} size={15} /></a>}
                       </div>
                       <b>{c.name}</b>
-                      <small>{c.location || "No location"}</small>
+                      {c.location && <small>{c.location}</small>}
                       <div className="chipRow">
                         <span className="chip"><span className="mono">{applications.filter((a) => !["rejected","accepted"].includes(a.status) && companyJobs.some((j) => j.id === a.job_id)).length}</span>&nbsp;active · <span className="mono">{companyJobs.length}</span>&nbsp;total</span>
                         {stageCounts.map(({ st, n }) => <span className={`pill st-${st}`} key={st}><span className="dot" aria-hidden="true" /><span className="mono">{n}</span>&nbsp;{STAGE_LABEL[st]}</span>)}
@@ -768,7 +812,7 @@ export default function Home() {
                           <Icon d={icons.plus} size={13} />Add job
                         </button>
                         <button type="button" className="btn quiet small" onClick={() => setCompanyDrawer({ id: c.id, name: c.name, website: c.website || "", location: c.location || "" })}>Edit</button>
-                        <button type="button" className="btn danger small" onClick={() => askDeleteCompany(c)}>Delete</button>
+                        <OverflowMenu label={`More actions for ${c.name}`} items={[{ label: "Delete", icon: icons.trash, danger: true, onClick: () => askDeleteCompany(c) }]} />
                       </div>
                     </div>
                   );
@@ -800,7 +844,36 @@ export default function Home() {
               </label>
               {(appQ || appStatus) && <button type="button" className="resetLink" onClick={() => { setAppQ(""); setAppStatus(""); }}>Reset filters</button>}
             </section>
-            <div className="list">
+            <div className="tableWrap desktopTable">
+              <table className="dataTable">
+                <colgroup><col style={{ width: "28%" }} /><col style={{ width: "12%" }} /><col style={{ width: "12%" }} /><col style={{ width: "20%" }} /><col style={{ width: "12%" }} /><col style={{ width: "16%" }} /></colgroup>
+                <thead><tr><th>Role &amp; Company</th><th>Applied Date</th><th>Deadline</th><th>Next Step</th><th>Status</th><th aria-label="Actions" /></tr></thead>
+                <tbody>
+                  {filteredApplications.length === 0
+                    ? <tr><td colSpan={6}><EmptyState title={applications.length ? "No applications match" : "No applications yet"}
+                        body={applications.length ? "Try a different search or status." : "Add a job and mark it applied to see it here."} /></td></tr>
+                    : filteredApplications.map((app) => (
+                      <tr key={app.id}>
+                        <td><div className="roleCell">
+                          <span className="monogram" style={{ background: `hsl(${hashHue(app.job?.company?.name || app.job?.title || "Job")} 65% 90%)`, color: `hsl(${hashHue(app.job?.company?.name || app.job?.title || "Job")} 55% 32%)` }} aria-hidden="true">{companyInitials(app.job?.company?.name || app.job?.title || "Job")}</span>
+                          <div className="listMain"><b title={app.job?.title}>{app.job?.title || `Job #${app.job_id}`}</b><small>{app.job?.company?.name || "No company"}</small></div>
+                        </div></td>
+                        <td className="mono">{app.applied_at ? fmtDate(app.applied_at) : <span className="mutedCell">—</span>}</td>
+                        <td>{app.job?.deadline ? <DeadlineBadge iso={app.job.deadline} /> : <span className="mutedCell">—</span>}</td>
+                        <td>{app.next_step ? <span className="truncate" title={app.next_step}>{app.next_step}</span> : <span className="mutedCell">—</span>}</td>
+                        <td><StatusPillSelect status={app.status} label={`Status for ${app.job?.title || "job"}`} onChange={(st) => void moveStatus(app, st)} /></td>
+                        <td><div className="rowActions">
+                          {app.job && <button type="button" className="btn quiet small" onClick={() => openDrawer(formForJob(app.job!), app.job!.id)}>Edit</button>}
+                          <OverflowMenu label={`More actions for ${app.job?.title || "application"}`} items={[{ label: "Delete", icon: icons.trash, danger: true, onClick: () => askDeleteApplication(app) }]} />
+                        </div></td>
+                      </tr>
+                    ))}
+                </tbody>
+              </table>
+              <div className="tableFoot"><span>Showing <span className="mono">{filteredApplications.length}</span> of <span className="mono">{applications.length}</span></span>
+                {filteredApplications.length !== applications.length && <button type="button" className="resetLink" onClick={() => { setAppQ(""); setAppStatus(""); }}>Reset filters</button>}</div>
+            </div>
+            <div className="list mobileList">
               {filteredApplications.length === 0
                 ? <EmptyState title={applications.length ? "No applications match" : "No applications yet"}
                     body={applications.length ? "Try a different search or status." : "Add a job and mark it applied to see it here."}
@@ -821,7 +894,7 @@ export default function Home() {
                     <div className="rowActions">
                       <StatusPillSelect status={app.status} label={`Status for ${app.job?.title || "job"}`} onChange={(s) => void moveStatus(app, s)} />
                       {app.job && <button type="button" className="btn quiet small" onClick={() => openDrawer(formForJob(app.job!), app.job!.id)}>Edit</button>}
-                      <button type="button" className="btn danger small" onClick={() => askDeleteApplication(app)}>Delete</button>
+                      <OverflowMenu label={`More actions for ${app.job?.title || "application"}`} items={[{ label: "Delete", icon: icons.trash, danger: true, onClick: () => askDeleteApplication(app) }]} />
                     </div>
                   </div>
                 ))}
