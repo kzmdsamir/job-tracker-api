@@ -69,8 +69,31 @@ against an API that does not yet persist the fields.
 
 ## Production checklist
 
-- [ ] Run the Phase 2 migration on Supabase production and verify columns.
-- [ ] Deploy Render backend v0.9.0 and verify `/health` and `/health/db`.
-- [ ] Deploy Vercel frontend and verify the production page.
-- [ ] Run a live read-only MCP smoke test with a temporary PAT, revoke it,
+- [x] Run the Phase 2 migration on Supabase production and verify columns.
+- [x] Deploy Render backend v0.9.0 and verify `/health` and `/health/db`.
+- [x] Deploy Vercel frontend and verify the production page.
+- [x] Run a live read-only MCP smoke test with a temporary PAT, revoke it,
       and confirm revoked access returns `401`.
+
+## Production verification (2026-12-26)
+
+- Migration ran on Supabase production; verification query returned all
+  6 columns: `users.timezone`, `jobs.work_mode`, `jobs.tags`,
+  `jobs.currency`, `jobs.description`, `applications.follow_up_due_at`.
+- Render `/health` reports version `0.9.0` with status ok; `/health/db`
+  reports database ok. Vercel frontend returns HTTP 200.
+- Live stdio MCP smoke test with a temporary `tracker:read` PAT:
+  - Exactly 5 read-only tools listed.
+  - `get_tracker_identity`: PAT auth, `tracker:read` scope, stored
+    timezone returned.
+  - `get_pipeline_summary`: separate employer-deadline and follow-up
+    due-soon/overdue counts, `follow_up_due_at_persisted: true`.
+  - `search_applications`: items include `work_mode`, `tags`,
+    `currency`, `job_deadline`, and `follow_up_due_at`.
+  - `get_application_details`: persisted fields, job `description`
+    key, and backend notes returned.
+  - `get_upcoming_deadlines`: separate `employer_deadlines` and
+    `follow_ups` sections in the stored timezone.
+  - Temporary PAT revoked (HTTP 204); a follow-up REST call with the
+    revoked PAT returned `401`, and the MCP identity call was rejected
+    as expired/revoked. No test token remains active.
