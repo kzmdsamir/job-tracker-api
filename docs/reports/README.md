@@ -5,6 +5,7 @@ Naming: `YYYY-MM-DD-<topic>-report.md`, newest first.
 
 | Date | Report | Result |
 |---|---|---|
+| 2026-12-26 | [MCP Phase 2 persisted fields](2026-12-26-mcp-phase2-persisted-fields-report.md) | Typed job fields, follow-ups, timezone, safe legacy sync, read-only MCP |
 | 2026-12-26 | [Session-expired UX](2026-12-26-session-expired-ux-report.md) | 401 clears token, login redirect, 7-day token, 24 tests |
 | 2026-12-25 | [MCP Phase 1 PAT](2026-12-25-mcp-phase1-pat-report.md) | Local read-only stdio MCP, scoped PATs, 23+3 tests |
 | 2026-12-25 | [Desktop pro upgrade](2026-12-25-desktop-pro-upgrade-report.md) | Sidebar >=768px, desktop tables, ⋮ menus, 272px kanban, 56-combo QA |

@@ -486,3 +486,11 @@ tbody tr{transition:background .12s} tbody tr:hover{background:var(--surface-2)}
   .sortPill select{width:100%}
 }
 html,body{overflow-x:clip}
+
+/* Legacy local-details sync */
+.syncBanner{display:flex;align-items:center;justify-content:space-between;gap:16px;
+  background:var(--accent-soft);border:1px solid var(--border);border-radius:var(--r-col);
+  padding:14px 16px;margin:0 0 16px}
+.syncBanner p{margin:3px 0 0;color:var(--text-2);font-size:13px;max-width:720px}
+.syncBanner .btn{flex:none}
+@media (max-width:640px){.syncBanner{align-items:flex-start;flex-direction:column}.syncBanner .btn{width:100%}}

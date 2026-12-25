@@ -1,9 +1,16 @@
 from datetime import date, datetime, timezone
 from enum import Enum
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from typing import Generic, TypeVar
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
+
+
+class WorkMode(str, Enum):
+    remote = "remote"
+    hybrid = "hybrid"
+    onsite = "onsite"
 
 
 class ApplicationStatus(str, Enum):
@@ -14,6 +21,50 @@ class ApplicationStatus(str, Enum):
     offer = "offer"
     rejected = "rejected"
     accepted = "accepted"
+
+
+def _clean_timezone(value: str) -> str:
+    value = value.strip()
+    try:
+        ZoneInfo(value)
+    except (ZoneInfoNotFoundError, ValueError):
+        raise ValueError("timezone must be a valid IANA timezone name")
+    return value
+
+
+def _clean_tags(value: list[str] | None) -> list[str]:
+    if value is None:
+        return []
+    cleaned: list[str] = []
+    for item in value:
+        tag = str(item).strip().lower()
+        if not tag:
+            continue
+        if len(tag) > 64:
+            raise ValueError("each tag must be at most 64 characters")
+        if tag not in cleaned:
+            cleaned.append(tag)
+    if len(cleaned) > 20:
+        raise ValueError("at most 20 tags are allowed")
+    return cleaned
+
+
+def _clean_currency(value: str | None) -> str | None:
+    if value is None:
+        return None
+    value = value.strip().upper()
+    if not value:
+        return None
+    if len(value) != 3 or not value.isalpha():
+        raise ValueError("currency must be a 3-letter ISO code")
+    return value
+
+
+def _clean_description(value: str | None) -> str | None:
+    if value is None:
+        return None
+    value = value.strip()
+    return value or None
 
 
 def _clean_email(value: str) -> str:
@@ -27,8 +78,10 @@ class RegisterIn(BaseModel):
     email: str = Field(max_length=255)
     password: str = Field(min_length=8, max_length=128)
     full_name: str | None = Field(default=None, max_length=255)
+    timezone: str = Field(default="Asia/Dhaka", max_length=64)
 
     _email = field_validator("email")(_clean_email)
+    _timezone = field_validator("timezone")(_clean_timezone)
 
 
 class LoginIn(BaseModel):
@@ -44,9 +97,20 @@ class UserOut(BaseModel):
     id: int
     email: str
     full_name: str | None
+    timezone: str = "Asia/Dhaka"
     created_at: datetime
     auth_type: str | None = None
     scopes: list[str] | None = None
+
+
+class UserPatch(BaseModel):
+    full_name: str | None = Field(default=None, max_length=255)
+    timezone: str | None = Field(default=None, max_length=64)
+
+    @field_validator("timezone")
+    @classmethod
+    def _timezone(cls, value: str | None) -> str | None:
+        return None if value is None else _clean_timezone(value)
 
 
 class ApiTokenCreate(BaseModel):
@@ -135,6 +199,14 @@ class JobIn(BaseModel):
     salary_max: int | None = Field(default=None, ge=0)
     source_url: str | None = None
     deadline: date | None = None
+    work_mode: WorkMode | None = None
+    tags: list[str] = Field(default_factory=list)
+    currency: str | None = Field(default=None, max_length=3)
+    description: str | None = Field(default=None, max_length=10000)
+
+    _tags = field_validator("tags")(_clean_tags)
+    _currency = field_validator("currency")(_clean_currency)
+    _description = field_validator("description")(_clean_description)
 
     @model_validator(mode="after")
     def _salary_order(self):
@@ -144,6 +216,10 @@ class JobIn(BaseModel):
             and self.salary_max < self.salary_min
         ):
             raise ValueError("salary_max must be >= salary_min")
+        if self.currency is None and (
+            self.salary_min is not None or self.salary_max is not None
+        ):
+            self.currency = "BDT"
         return self
 
 
@@ -155,6 +231,18 @@ class JobPatch(BaseModel):
     salary_max: int | None = Field(default=None, ge=0)
     source_url: str | None = None
     deadline: date | None = None
+    work_mode: WorkMode | None = None
+    tags: list[str] | None = None
+    currency: str | None = Field(default=None, max_length=3)
+    description: str | None = Field(default=None, max_length=10000)
+
+    @field_validator("tags")
+    @classmethod
+    def _tags(cls, value: list[str] | None) -> list[str] | None:
+        return None if value is None else _clean_tags(value)
+
+    _currency = field_validator("currency")(_clean_currency)
+    _description = field_validator("description")(_clean_description)
 
 
 class JobOut(BaseModel):
@@ -169,6 +257,10 @@ class JobOut(BaseModel):
     salary_max: int | None
     source_url: str | None
     deadline: date | None
+    work_mode: WorkMode | None = None
+    tags: list[str] = Field(default_factory=list)
+    currency: str | None = None
+    description: str | None = None
     created_at: datetime
     company: CompanyOut | None = None
 
@@ -177,12 +269,14 @@ class ApplicationIn(BaseModel):
     job_id: int
     status: ApplicationStatus = ApplicationStatus.applied
     applied_at: date | None = None
+    follow_up_due_at: date | None = None
     next_step: str | None = None
 
 
 class ApplicationPatch(BaseModel):
     status: ApplicationStatus | None = None
     applied_at: date | None = None
+    follow_up_due_at: date | None = None
     next_step: str | None = None
 
 
@@ -193,6 +287,7 @@ class ApplicationOut(BaseModel):
     job_id: int
     status: ApplicationStatus
     applied_at: date | None
+    follow_up_due_at: date | None = None
     next_step: str | None
     created_at: datetime
     updated_at: datetime
@@ -242,5 +337,10 @@ class StatsOut(BaseModel):
     by_status: dict[str, int]
     upcoming_deadlines_7d: int
     overdue_deadlines: int = 0
+    employer_deadlines_due_soon: int = 0
+    employer_deadlines_overdue: int = 0
+    follow_ups_due_soon: int = 0
+    follow_ups_overdue: int = 0
+    timezone: str = "Asia/Dhaka"
     active_applications: int = 0
     closed_applications: int = 0

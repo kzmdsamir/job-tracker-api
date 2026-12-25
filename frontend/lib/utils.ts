@@ -68,7 +68,8 @@ export const todayISO = (add = 0) => {
   return `${y}-${m}-${day}`;
 };
 
-/* Client-only extras: backend schema has no work-mode/tags/currency/notes fields. */
+/* Legacy browser extras. New edits are persisted through the API; this
+   shape is retained only for the safe one-time sync and its local backup. */
 export interface JobExtras { workMode?: string; tags?: string[]; currency?: string; notes?: string; reminder?: string }
 const KEY = "job_tracker_extras_v1";
 export function loadExtras(): Record<string, JobExtras> {
@@ -77,8 +78,18 @@ export function loadExtras(): Record<string, JobExtras> {
 export function saveExtras(map: Record<string, JobExtras>) {
   try { localStorage.setItem(KEY, JSON.stringify(map)); } catch {}
 }
-export function inferWorkMode(location: string | null, extras?: JobExtras): string | null {
-  if (extras?.workMode) return extras.workMode;
+export function inferWorkMode(
+  location: string | null,
+  extras?: JobExtras | string | null,
+): string | null {
+  const saved = typeof extras === "string" ? extras : extras?.workMode;
+  if (saved) {
+    const normalized = saved.trim().toLowerCase();
+    if (normalized === "remote") return "Remote";
+    if (normalized === "hybrid") return "Hybrid";
+    if (normalized === "onsite" || normalized === "on-site") return "On-site";
+    return saved;
+  }
   const l = (location || "").toLowerCase();
   if (l.includes("remote")) return "Remote";
   if (l.includes("hybrid")) return "Hybrid";

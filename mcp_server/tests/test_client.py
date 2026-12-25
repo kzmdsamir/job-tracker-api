@@ -100,3 +100,120 @@ def test_timeout_reports_unavailable():
     )
     with pytest.raises(TrackerError, match="timed out"):
         run(client.get_pipeline_summary())
+
+
+def test_phase2_search_filters_and_persisted_fields():
+    seen = {}
+
+    def handler(request):
+        seen["url"] = str(request.url)
+        return httpx.Response(
+            200,
+            json={
+                "items": [
+                    {
+                        "id": 7,
+                        "status": "applied",
+                        "applied_at": "2026-12-25",
+                        "follow_up_due_at": "2026-12-29",
+                        "next_step": "Wait",
+                        "job": {
+                            "id": 8,
+                            "title": "Backend Engineer",
+                            "work_mode": "remote",
+                            "tags": ["python", "fastapi"],
+                            "currency": "BDT",
+                            "deadline": "2027-01-04",
+                            "company": {"id": 3, "name": "Example Co"},
+                        },
+                    }
+                ],
+                "total": 1,
+            },
+        )
+
+    client = JobTrackerClient(
+        "https://api.example.test",
+        "jt_pat_test",
+        transport=httpx.MockTransport(handler),
+    )
+    result = run(
+        client.search_applications(work_mode="remote", tag="python")
+    )
+    assert "work_mode=remote" in seen["url"]
+    assert "tag=python" in seen["url"]
+    item = result["items"][0]
+    assert item["work_mode"] == "remote"
+    assert item["tags"] == ["python", "fastapi"]
+    assert item["currency"] == "BDT"
+    assert item["job_deadline"] == "2027-01-04"
+    assert item["follow_up_due_at"] == "2026-12-29"
+
+
+def test_phase2_deadlines_are_separate_sections():
+    def handler(request):
+        path = request.url.path
+        params = dict(request.url.params)
+        if path == "/auth/me":
+            return httpx.Response(
+                200,
+                json={
+                    "id": 1,
+                    "email": "a@example.com",
+                    "timezone": "Asia/Dhaka",
+                    "scopes": ["tracker:read"],
+                },
+            )
+        if path == "/jobs" and "deadline_from" in params:
+            return httpx.Response(
+                200,
+                json={
+                    "items": [
+                        {
+                            "id": 2,
+                            "title": "Role",
+                            "deadline": "2999-01-01",
+                            "work_mode": "hybrid",
+                            "tags": ["go"],
+                            "currency": "USD",
+                            "company": {"id": 3, "name": "Example Co"},
+                        }
+                    ],
+                    "total": 1,
+                },
+            )
+        if path == "/applications" and "follow_up_from" in params:
+            return httpx.Response(
+                200,
+                json={
+                    "items": [
+                        {
+                            "id": 9,
+                            "status": "applied",
+                            "follow_up_due_at": "2999-01-02",
+                            "next_step": "Follow up",
+                            "job": {
+                                "id": 2,
+                                "title": "Role",
+                                "deadline": "2999-01-01",
+                                "company": {"id": 3, "name": "Example Co"},
+                            },
+                        }
+                    ],
+                    "total": 1,
+                },
+            )
+        return httpx.Response(200, json={"items": [], "total": 0})
+
+    client = JobTrackerClient(
+        "https://api.example.test",
+        "jt_pat_test",
+        transport=httpx.MockTransport(handler),
+    )
+    result = run(client.get_upcoming_deadlines(days_ahead=7, limit=20))
+    assert result["timezone"] == "Asia/Dhaka"
+    assert result["follow_up_due_at_persisted"] is True
+    assert result["employer_deadlines"][0]["type"] == "employer_deadline"
+    assert result["employer_deadlines"][0]["job_deadline"] == "2999-01-01"
+    assert result["follow_ups"][0]["type"] == "follow_up"
+    assert result["follow_ups"][0]["follow_up_due_at"] == "2999-01-02"

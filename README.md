@@ -10,7 +10,7 @@ Stack: Python, FastAPI, PostgreSQL, SQLAlchemy, Pydantic, JWT, Docker, pytest, N
 | Service | URL |
 |---|---|
 | Frontend dashboard (Vercel) | https://job-tracker-api-two.vercel.app |
-| Backend API (Render, v0.8.0 after migration+redeploy) | https://job-tracker-api-n9h5.onrender.com |
+| Backend API (Render, v0.9.0 after Phase 2 migration+redeploy) | https://job-tracker-api-n9h5.onrender.com |
 | API docs (Swagger) | https://job-tracker-api-n9h5.onrender.com/docs |
 | Health | https://job-tracker-api-n9h5.onrender.com/health |
 | DB health | https://job-tracker-api-n9h5.onrender.com/health/db |
@@ -153,3 +153,21 @@ create/list/revoke) plus a local `stdio` MCP server in `mcp_server/`
 Five read-only tools, no database access, no write/delete tools.
 **Deploy order: run `migrations/2026-12-25_api_tokens.sql` in Supabase
 first, then redeploy Render v0.8.0.** Setup: `mcp_server/README.md`.
+
+## Phase 2 persisted job details (v0.9.0)
+
+Browser-local job details now persist in PostgreSQL as typed columns:
+`jobs.work_mode`, `jobs.tags`, `jobs.currency`, `jobs.description`,
+`applications.follow_up_due_at`, and `users.timezone` (IANA-validated,
+default `Asia/Dhaka`). Employer deadlines (`jobs.deadline`) and personal
+follow-ups are separate fields and separate MCP/stats counts.
+
+The frontend shows a one-time **Sync now** banner when legacy
+`job_tracker_extras_v1` data exists. Sync only backfills empty server
+fields, appends legacy notes only when an identical note is absent, and
+keeps the raw local backup intact after success. New edits write directly
+to the API.
+
+**Deploy order: run `migrations/2026-12-26_phase2_job_extras.sql` in
+Supabase first, then redeploy Render v0.9.0 and the Vercel frontend.**
+MCP remains local, read-only, and limited to the same five tools.

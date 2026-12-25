@@ -207,15 +207,15 @@ export default function AddJobDrawer({ initial, editing, companies, saving, onCl
               <label>Next action
                 <input value={form.nextStep} placeholder="e.g. Wait for reply / interview call" onChange={(e) => set({ nextStep: e.target.value })} />
               </label>
-              <label>Reminder date
+              <label>Follow-up date
                 <input type="date" className="mono" value={form.reminder} onChange={(e) => set({ reminder: e.target.value })} />
               </label>
               <label className="span2">Job posting URL
                 <input value={form.sourceUrl} aria-invalid={!!errors.sourceUrl} placeholder="https://example.com/jobs/role"
                   onChange={(e) => set({ sourceUrl: e.target.value })} />{err("sourceUrl")}
               </label>
-              <label className="span2">Description / notes
-                <textarea rows={4} value={form.notes} placeholder="Requirements, fit notes, anything worth remembering..."
+              <label className="span2">Job description
+                <textarea rows={4} value={form.notes} placeholder="Role requirements and posting details..."
                   onChange={(e) => set({ notes: e.target.value })} />
               </label>
             </div>

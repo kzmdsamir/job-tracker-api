@@ -49,28 +49,52 @@ def _company(value: Any) -> dict[str, Any] | None:
     }
 
 
-def _job(value: Any) -> dict[str, Any]:
+def _tags(value: Any) -> list[str]:
+    if not isinstance(value, list):
+        return []
+    return [
+        tag
+        for tag in (_clean_text(item, 64) for item in value[:20])
+        if tag
+    ]
+
+
+def _job(value: Any, *, include_description: bool = False) -> dict[str, Any]:
     value = value if isinstance(value, dict) else {}
-    return {
+    job = {
         "id": value.get("id"),
         "title": _clean_text(value.get("title"), 255),
         "company": _company(value.get("company")),
         "location": _clean_text(value.get("location"), 255),
+        "work_mode": value.get("work_mode"),
+        "tags": _tags(value.get("tags")),
         "salary_min": value.get("salary_min"),
         "salary_max": value.get("salary_max"),
+        "currency": _clean_text(value.get("currency"), 3),
         "source_url": _clean_text(value.get("source_url"), 1000),
         "job_deadline": value.get("deadline"),
     }
+    if include_description:
+        job["description"] = _clean_text(value.get("description"), 10000)
+    return job
 
 
-def _application(value: Any) -> dict[str, Any]:
+def _application(
+    value: Any, *, include_description: bool = False
+) -> dict[str, Any]:
     value = value if isinstance(value, dict) else {}
+    job = _job(value.get("job"), include_description=include_description)
     return {
         "application_id": value.get("id"),
         "stage": value.get("status"),
         "applied_date": value.get("applied_at"),
+        "follow_up_due_at": value.get("follow_up_due_at"),
         "next_step": _clean_text(value.get("next_step")),
-        "job": _job(value.get("job")),
+        "work_mode": job["work_mode"],
+        "tags": job["tags"],
+        "currency": job["currency"],
+        "job_deadline": job["job_deadline"],
+        "job": job,
         "created_at": value.get("created_at"),
         "updated_at": value.get("updated_at"),
     }
@@ -104,7 +128,7 @@ class JobTrackerClient:
         return cls(
             os.getenv("JOB_TRACKER_API_URL", "https://job-tracker-api-n9h5.onrender.com"),
             os.getenv("JOB_TRACKER_PAT", ""),
-            timezone_name=os.getenv("JOB_TRACKER_TIMEZONE", "Asia/Dhaka"),
+            timezone_name="Asia/Dhaka",
         )
 
     async def _get(self, path: str, params: dict[str, Any] | None = None) -> Any:
@@ -158,7 +182,15 @@ class JobTrackerClient:
             "full_name": data.get("full_name"),
             "auth_type": data.get("auth_type"),
             "scopes": data.get("scopes") or [],
+            "timezone": data.get("timezone") or "Asia/Dhaka",
         }
+
+    async def _user_timezone(self) -> ZoneInfo:
+        identity = await self.get_tracker_identity()
+        try:
+            return ZoneInfo(str(identity.get("timezone") or "Asia/Dhaka"))
+        except (ZoneInfoNotFoundError, ValueError):
+            return ZoneInfo("Asia/Dhaka")
 
     async def get_pipeline_summary(self) -> dict[str, Any]:
         data = await self._get("/stats")
@@ -173,10 +205,21 @@ class JobTrackerClient:
                 "upcoming_deadlines_7d", 0
             ),
             "overdue_job_deadlines": data.get("overdue_deadlines", 0),
-            "follow_up_due_at_persisted": False,
+            "employer_deadlines_due_soon": data.get(
+                "employer_deadlines_due_soon",
+                data.get("upcoming_deadlines_7d", 0),
+            ),
+            "employer_deadlines_overdue": data.get(
+                "employer_deadlines_overdue", data.get("overdue_deadlines", 0)
+            ),
+            "follow_ups_due_soon": data.get("follow_ups_due_soon", 0),
+            "follow_ups_overdue": data.get("follow_ups_overdue", 0),
+            "timezone": data.get("timezone") or "Asia/Dhaka",
+            "follow_up_due_at_persisted": True,
             "note": (
-                "Counts only. Response-rate analytics require application "
-                "event history; follow_up_due_at is not persisted server-side yet."
+                "Counts only. Employer deadlines and personal follow-ups "
+                "are reported separately; response-rate analytics require "
+                "application event history."
             ),
         }
 
@@ -185,6 +228,8 @@ class JobTrackerClient:
         query: str | None = None,
         stage: str | None = None,
         company: str | None = None,
+        work_mode: str | None = None,
+        tag: str | None = None,
         limit: int = DEFAULT_LIMIT,
         offset: int = 0,
     ) -> dict[str, Any]:
@@ -196,6 +241,8 @@ class JobTrackerClient:
                 "q": query,
                 "status": stage,
                 "company": company,
+                "work_mode": work_mode,
+                "tag": tag,
                 "skip": bounded_offset,
                 "limit": bounded_limit,
             },
@@ -231,11 +278,15 @@ class JobTrackerClient:
             if isinstance(note, dict)
         ]
         return {
-            **_application(application),
+            **_application(application, include_description=True),
             "notes": notes,
             "notes_total": notes_page.get("total", len(notes)),
             "notes_truncated": int(notes_page.get("total", len(notes))) > len(notes),
-            "untrusted_text_fields": ["next_step", "notes[].body"],
+            "untrusted_text_fields": [
+                "next_step",
+                "job.description",
+                "notes[].body",
+            ],
         }
 
     async def get_upcoming_deadlines(
@@ -246,72 +297,139 @@ class JobTrackerClient:
     ) -> dict[str, Any]:
         bounded_days = max(0, min(int(days_ahead), 90))
         bounded_limit = _clamp_limit(limit)
-        today = datetime.now(self.timezone).date()
-        upcoming_page = await self._get(
+        user_zone = await self._user_timezone()
+        today = datetime.now(user_zone).date()
+        end = today + timedelta(days=bounded_days)
+        yesterday = today - timedelta(days=1)
+
+        employer_upcoming = await self._get(
             "/jobs",
             {
                 "deadline_from": today.isoformat(),
-                "deadline_to": (today + timedelta(days=bounded_days)).isoformat(),
+                "deadline_to": end.isoformat(),
                 "sort": "deadline",
                 "skip": 0,
                 "limit": bounded_limit,
             },
         )
-        overdue_page: dict[str, Any] = {"items": [], "total": 0}
+        follow_upcoming = await self._get(
+            "/applications",
+            {
+                "follow_up_from": today.isoformat(),
+                "follow_up_to": end.isoformat(),
+                "sort": "follow_up",
+                "skip": 0,
+                "limit": bounded_limit,
+            },
+        )
+        employer_overdue: dict[str, Any] = {"items": [], "total": 0}
+        follow_overdue: dict[str, Any] = {"items": [], "total": 0}
         if include_overdue:
-            overdue_page = await self._get(
+            employer_overdue = await self._get(
                 "/jobs",
                 {
-                    "deadline_to": (today - timedelta(days=1)).isoformat(),
+                    "deadline_to": yesterday.isoformat(),
                     "sort": "deadline",
                     "skip": 0,
                     "limit": bounded_limit,
                 },
             )
+            follow_overdue = await self._get(
+                "/applications",
+                {
+                    "follow_up_to": yesterday.isoformat(),
+                    "sort": "follow_up",
+                    "skip": 0,
+                    "limit": bounded_limit,
+                },
+            )
 
-        def deadline_item(job: dict[str, Any], kind: str) -> dict[str, Any]:
-            raw_deadline = job.get("deadline")
+        def days_from(raw: Any) -> int | None:
             try:
-                deadline = date.fromisoformat(str(raw_deadline))
-                days = (deadline - today).days
+                return (date.fromisoformat(str(raw)) - today).days
             except ValueError:
-                days = None
-            clean_job = _job(job)
+                return None
+
+        def employer_item(job: dict[str, Any], kind: str) -> dict[str, Any]:
+            clean = _job(job)
             return {
+                "type": "employer_deadline",
                 "kind": kind,
-                "job_id": clean_job["id"],
-                "title": clean_job["title"],
-                "company": clean_job["company"],
-                "job_deadline": raw_deadline,
-                "days_from_today": days,
+                "job_id": clean["id"],
+                "title": clean["title"],
+                "company": clean["company"],
+                "work_mode": clean["work_mode"],
+                "tags": clean["tags"],
+                "currency": clean["currency"],
+                "job_deadline": clean["job_deadline"],
+                "days_from_today": days_from(clean["job_deadline"]),
             }
 
-        overdue_items = [
-            deadline_item(job, "overdue")
-            for job in overdue_page.get("items", [])
+        def follow_item(app: dict[str, Any], kind: str) -> dict[str, Any]:
+            clean = _application(app)
+            return {
+                "type": "follow_up",
+                "kind": kind,
+                "application_id": clean["application_id"],
+                "stage": clean["stage"],
+                "title": clean["job"]["title"],
+                "company": clean["job"]["company"],
+                "work_mode": clean["work_mode"],
+                "tags": clean["tags"],
+                "currency": clean["currency"],
+                "job_deadline": clean["job_deadline"],
+                "follow_up_due_at": clean["follow_up_due_at"],
+                "next_step": clean["next_step"],
+                "days_from_today": days_from(clean["follow_up_due_at"]),
+            }
+
+        employer_items = [
+            employer_item(job, "overdue")
+            for job in employer_overdue.get("items", [])
+            if isinstance(job, dict)
+        ] + [
+            employer_item(job, "upcoming")
+            for job in employer_upcoming.get("items", [])
             if isinstance(job, dict)
         ]
-        upcoming_items = [
-            deadline_item(job, "upcoming")
-            for job in upcoming_page.get("items", [])
-            if isinstance(job, dict)
+        follow_items = [
+            follow_item(app, "overdue")
+            for app in follow_overdue.get("items", [])
+            if isinstance(app, dict)
+            and app.get("status") not in {"rejected", "accepted"}
+        ] + [
+            follow_item(app, "upcoming")
+            for app in follow_upcoming.get("items", [])
+            if isinstance(app, dict)
+            and app.get("status") not in {"rejected", "accepted"}
         ]
-        items = (overdue_items + upcoming_items)[:bounded_limit]
+        employer_items = employer_items[:bounded_limit]
+        follow_items = follow_items[:bounded_limit]
+        employer_total = int(employer_overdue.get("total", 0)) + int(
+            employer_upcoming.get("total", 0)
+        )
+        follow_total = int(follow_overdue.get("total", 0)) + int(
+            follow_upcoming.get("total", 0)
+        )
         return {
             "today": today.isoformat(),
-            "timezone": str(self.timezone),
+            "timezone": str(user_zone),
             "days_ahead": bounded_days,
-            "items": items,
-            "overdue_total": int(overdue_page.get("total", len(overdue_items))),
-            "upcoming_total": int(
-                upcoming_page.get("total", len(upcoming_items))
-            ),
+            "employer_deadlines": employer_items,
+            "follow_ups": follow_items,
+            "employer_deadlines_total": employer_total,
+            "follow_ups_total": follow_total,
+            "overdue_total": int(employer_overdue.get("total", 0))
+            + int(follow_overdue.get("total", 0)),
+            "upcoming_total": int(employer_upcoming.get("total", 0))
+            + int(follow_upcoming.get("total", 0)),
             "limit": bounded_limit,
-            "has_more": (
-                int(overdue_page.get("total", 0))
-                + int(upcoming_page.get("total", 0))
-                > len(items)
+            "has_more": employer_total > len(employer_items)
+            or follow_total > len(follow_items),
+            "follow_up_due_at_persisted": True,
+            "note": (
+                "Employer deadlines (jobs.deadline) and personal follow-ups "
+                "(applications.follow_up_due_at) are separate sections, "
+                "computed in the user's stored timezone."
             ),
-            "follow_up_due_at_persisted": False,
-            "note": "Employer job_deadline only; follow_up_due_at is not persisted server-side yet.",
         }

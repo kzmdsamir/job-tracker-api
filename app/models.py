@@ -7,10 +7,12 @@ from sqlalchemy import (
     DateTime,
     ForeignKey,
     Integer,
+    JSON,
     String,
     Text,
     UniqueConstraint,
 )
+from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
 
 # Postgres BIGINT identity in production; plain INTEGER on SQLite so tests
@@ -33,6 +35,9 @@ class User(Base):
     email: Mapped[str] = mapped_column(String(255), unique=True, nullable=False)
     password_hash: Mapped[str] = mapped_column(Text, nullable=False)
     full_name: Mapped[str | None] = mapped_column(String(255))
+    timezone: Mapped[str] = mapped_column(
+        String(64), default="Asia/Dhaka", server_default="Asia/Dhaka", nullable=False
+    )
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=utcnow, nullable=False
     )
@@ -70,6 +75,10 @@ class Job(Base):
         CheckConstraint(
             "salary_max IS NULL OR salary_min IS NULL OR salary_max >= salary_min"
         ),
+        CheckConstraint(
+            "work_mode IS NULL OR work_mode IN ('remote','hybrid','onsite')"
+        ),
+        CheckConstraint("currency IS NULL OR length(currency) = 3"),
     )
 
     id: Mapped[int] = mapped_column(PK, primary_key=True)
@@ -85,6 +94,15 @@ class Job(Base):
     salary_max: Mapped[int | None] = mapped_column(Integer)
     source_url: Mapped[str | None] = mapped_column(Text)
     deadline: Mapped[date | None] = mapped_column(Date, index=True)
+    work_mode: Mapped[str | None] = mapped_column(String(16), index=True)
+    tags: Mapped[list[str]] = mapped_column(
+        JSONB().with_variant(JSON(), "sqlite"),
+        default=list,
+        server_default="[]",
+        nullable=False,
+    )
+    currency: Mapped[str | None] = mapped_column(String(3))
+    description: Mapped[str | None] = mapped_column(Text)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=utcnow, nullable=False
     )
@@ -125,6 +143,7 @@ class Application(Base):
         String(50), default="applied", nullable=False, index=True
     )
     applied_at: Mapped[date | None] = mapped_column(Date)
+    follow_up_due_at: Mapped[date | None] = mapped_column(Date, index=True)
     next_step: Mapped[str | None] = mapped_column(Text)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=utcnow, nullable=False

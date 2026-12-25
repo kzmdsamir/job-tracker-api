@@ -1,4 +1,4 @@
-# Job Tracker MCP Server — Phase 1 (local, read-only)
+# Job Tracker MCP Server — Phases 1–2 (local, read-only)
 
 Local-first `stdio` MCP server using the official Python MCP SDK v2
 (`mcp==2.4.1`, `MCPServer`). It has **no database access** and exposes
@@ -9,10 +9,12 @@ a scoped, revocable personal access token (PAT).
 
 - `get_tracker_identity`
 - `get_pipeline_summary`
-- `search_applications` (bounded: default 20, max 50)
-- `get_application_details`
-- `get_upcoming_deadlines` (employer `job_deadline` only;
-  `follow_up_due_at` is not persisted server-side yet)
+- `search_applications` (bounded: default 20, max 50; optional
+  `work_mode` and `tag` filters; returns persisted work mode, tags,
+  currency, employer deadline, and follow-up date)
+- `get_application_details` (includes persisted description and notes)
+- `get_upcoming_deadlines` (separate `employer_deadlines` and
+  `follow_ups` sections, computed in the user's stored timezone)
 
 No tool accepts `user_id`; the API derives the user from the PAT.
 
@@ -56,8 +58,7 @@ Replace `/absolute/path/to/job-tracker-api` and the PAT placeholder.
       "args": ["/absolute/path/to/job-tracker-api/mcp_server/server.py"],
       "env": {
         "JOB_TRACKER_API_URL": "https://job-tracker-api-n9h5.onrender.com",
-        "JOB_TRACKER_PAT": "<YOUR_JT_PAT>",
-        "JOB_TRACKER_TIMEZONE": "Asia/Dhaka"
+        "JOB_TRACKER_PAT": "<YOUR_JT_PAT>"
       }
     }
   }
@@ -74,8 +75,7 @@ Replace `/absolute/path/to/job-tracker-api` and the PAT placeholder.
       "args": ["/absolute/path/to/job-tracker-api/mcp_server/server.py"],
       "env": {
         "JOB_TRACKER_API_URL": "https://job-tracker-api-n9h5.onrender.com",
-        "JOB_TRACKER_PAT": "<YOUR_JT_PAT>",
-        "JOB_TRACKER_TIMEZONE": "Asia/Dhaka"
+        "JOB_TRACKER_PAT": "<YOUR_JT_PAT>"
       }
     }
   }
@@ -96,8 +96,7 @@ Replace `/absolute/path/to/job-tracker-api` and the PAT placeholder.
       ],
       "environment": {
         "JOB_TRACKER_API_URL": "https://job-tracker-api-n9h5.onrender.com",
-        "JOB_TRACKER_PAT": "<YOUR_JT_PAT>",
-        "JOB_TRACKER_TIMEZONE": "Asia/Dhaka"
+        "JOB_TRACKER_PAT": "<YOUR_JT_PAT>"
       },
       "enabled": true
     }

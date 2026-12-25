@@ -1,9 +1,10 @@
 import json
 from datetime import date, datetime, timedelta, timezone
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from fastapi.security import OAuth2PasswordRequestForm
-from sqlalchemy import func, or_, select
+from sqlalchemy import cast, func, or_, select, String
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, joinedload
 
@@ -33,6 +34,8 @@ from app.schemas import (
     StatsOut,
     TokenOut,
     UserOut,
+    UserPatch,
+    WorkMode,
 )
 from app.security import (
     create_access_token,
@@ -54,6 +57,30 @@ def _page(items, total, skip, limit):
     return {"items": items, "total": total, "skip": skip, "limit": limit}
 
 
+def _user_zone(user: User) -> ZoneInfo:
+    try:
+        return ZoneInfo(user.timezone or "Asia/Dhaka")
+    except (ZoneInfoNotFoundError, ValueError):
+        return ZoneInfo("Asia/Dhaka")
+
+
+def today_for_user(user: User, now: datetime | None = None) -> date:
+    """Calendar date in the user's stored timezone (UTC instant -> local date)."""
+    instant = now or datetime.now(timezone.utc)
+    if instant.tzinfo is None:
+        instant = instant.replace(tzinfo=timezone.utc)
+    return instant.astimezone(_user_zone(user)).date()
+
+
+def _tag_filter(db: Session, tag: str):
+    normalized = tag.strip().lower()
+    if db.bind is not None and db.bind.dialect.name == "postgresql":
+        return Job.tags.contains([normalized])
+    # SQLite JSON has no portable array-contains; tags are normalized
+    # lowercase strings, so match the quoted JSON element exactly.
+    return cast(Job.tags, String).ilike(f'%"{normalized}"%')
+
+
 # ---------------------------------------------------------------- auth
 @auth_router.post("/register", response_model=TokenOut, status_code=201)
 def register(data: RegisterIn, db: Session = Depends(get_db)):
@@ -63,6 +90,7 @@ def register(data: RegisterIn, db: Session = Depends(get_db)):
         email=data.email,
         password_hash=hash_password(data.password),
         full_name=data.full_name,
+        timezone=data.timezone,
     )
     db.add(user)
     db.commit()
@@ -112,9 +140,34 @@ def me(context: AuthContext = Depends(get_auth_context)):
         "id": user.id,
         "email": user.email,
         "full_name": user.full_name,
+        "timezone": user.timezone or "Asia/Dhaka",
         "created_at": user.created_at,
         "auth_type": context.auth_type,
         "scopes": context.scopes,
+    }
+
+
+@auth_router.patch("/me", response_model=UserOut)
+def patch_me(
+    data: UserPatch,
+    db: Session = Depends(get_db),
+    user: User = Depends(get_jwt_user),
+):
+    updates = data.model_dump(exclude_unset=True)
+    if updates.get("timezone") is None:
+        updates.pop("timezone", None)
+    for key, value in updates.items():
+        setattr(user, key, value)
+    db.commit()
+    db.refresh(user)
+    return {
+        "id": user.id,
+        "email": user.email,
+        "full_name": user.full_name,
+        "timezone": user.timezone or "Asia/Dhaka",
+        "created_at": user.created_at,
+        "auth_type": "jwt",
+        "scopes": ["tracker:read", "tracker:write"],
     }
 
 
@@ -286,7 +339,10 @@ def create_job(
 ):
     if data.company_id is not None:
         _get_company(db, data.company_id, user)
-    job = Job(user_id=user.id, **data.model_dump())
+    values = data.model_dump()
+    if values.get("work_mode") is not None:
+        values["work_mode"] = values["work_mode"].value
+    job = Job(user_id=user.id, **values)
     db.add(job)
     db.commit()
     db.refresh(job)
@@ -300,6 +356,8 @@ def list_jobs(
     status_filter: ApplicationStatus | None = Query(None, alias="status"),
     deadline_from: date | None = None,
     deadline_to: date | None = None,
+    work_mode: WorkMode | None = None,
+    tag: str | None = None,
     sort: str | None = Query(None, pattern="^(deadline|newest)$"),
     skip: int = Query(0, ge=0),
     limit: int = Query(20, ge=1, le=100),
@@ -330,6 +388,10 @@ def list_jobs(
         stmt = stmt.where(Job.deadline >= deadline_from)
     if deadline_to is not None:
         stmt = stmt.where(Job.deadline <= deadline_to)
+    if work_mode is not None:
+        stmt = stmt.where(Job.work_mode == work_mode.value)
+    if tag:
+        stmt = stmt.where(_tag_filter(db, tag))
     total = db.scalar(
         select(func.count()).select_from(stmt.order_by(None).subquery())
     )
@@ -364,8 +426,16 @@ def patch_job(
     updates = data.model_dump(exclude_unset=True)
     if updates.get("company_id") is not None:
         _get_company(db, updates["company_id"], user)
+    if updates.get("work_mode") is not None:
+        updates["work_mode"] = updates["work_mode"].value
+    if updates.get("tags") is None and "tags" in updates:
+        updates["tags"] = []
     for key, value in updates.items():
         setattr(job, key, value)
+    if job.currency is None and (
+        job.salary_min is not None or job.salary_max is not None
+    ):
+        job.currency = "BDT"
     if (
         job.salary_min is not None
         and job.salary_max is not None
@@ -406,10 +476,14 @@ def create_application(
     user: User = Depends(get_current_user),
 ):
     _own_job(db, data.job_id, user)
+    applied_at = data.applied_at
+    if data.status == ApplicationStatus.applied and applied_at is None:
+        applied_at = today_for_user(user)
     application = Application(
         job_id=data.job_id,
         status=data.status.value,
-        applied_at=data.applied_at,
+        applied_at=applied_at,
+        follow_up_due_at=data.follow_up_due_at,
         next_step=data.next_step,
     )
     db.add(application)
@@ -426,6 +500,11 @@ def list_applications(
     q: str | None = None,
     company: str | None = None,
     status_filter: ApplicationStatus | None = Query(None, alias="status"),
+    work_mode: WorkMode | None = None,
+    tag: str | None = None,
+    follow_up_from: date | None = None,
+    follow_up_to: date | None = None,
+    sort: str | None = Query(None, pattern="^(follow_up|deadline|newest)$"),
     skip: int = Query(0, ge=0),
     limit: int = Query(20, ge=1, le=100),
     db: Session = Depends(get_db),
@@ -446,11 +525,25 @@ def list_applications(
         stmt = stmt.where(or_(Job.title.ilike(like), Company.name.ilike(like)))
     if company:
         stmt = stmt.where(Company.name.ilike(f"%{company}%"))
+    if work_mode is not None:
+        stmt = stmt.where(Job.work_mode == work_mode.value)
+    if tag:
+        stmt = stmt.where(_tag_filter(db, tag))
+    if follow_up_from is not None:
+        stmt = stmt.where(Application.follow_up_due_at >= follow_up_from)
+    if follow_up_to is not None:
+        stmt = stmt.where(Application.follow_up_due_at <= follow_up_to)
     total = db.scalar(
         select(func.count()).select_from(stmt.order_by(None).subquery())
     )
+    if sort == "follow_up":
+        order = (Application.follow_up_due_at.asc(), Application.id.asc())
+    elif sort == "deadline":
+        order = (Job.deadline.asc(), Application.id.asc())
+    else:
+        order = (Application.id.desc(),)
     items = db.scalars(
-        stmt.order_by(Application.id.desc()).offset(skip).limit(limit)
+        stmt.order_by(*order).offset(skip).limit(limit)
     ).unique().all()
     return _page(items, total, skip, limit)
 
@@ -473,10 +566,13 @@ def patch_application(
 ):
     application = _own_application(db, application_id, user)
     updates = data.model_dump(exclude_unset=True)
+    entering_applied = updates.get("status") == ApplicationStatus.applied
     if "status" in updates and updates["status"] is not None:
         updates["status"] = updates["status"].value
     for key, value in updates.items():
         setattr(application, key, value)
+    if entering_applied and application.applied_at is None:
+        application.applied_at = today_for_user(user)
     db.commit()
     return _own_application(db, application_id, user)
 
@@ -580,7 +676,7 @@ def stats(
     by_status = {s: 0 for s in APPLICATION_STATUSES}
     for status_name, count in rows:
         by_status[status_name] = count
-    today = date.today()
+    today = today_for_user(user)
     upcoming = db.scalar(
         select(func.count())
         .select_from(Job)
@@ -595,6 +691,27 @@ def stats(
         .select_from(Job)
         .where(Job.user_id == user.id, Job.deadline < today)
     )
+    follow_soon = db.scalar(
+        select(func.count())
+        .select_from(Application)
+        .join(Job, Application.job_id == Job.id)
+        .where(
+            Job.user_id == user.id,
+            Application.status.not_in(["rejected", "accepted"]),
+            Application.follow_up_due_at >= today,
+            Application.follow_up_due_at <= today + timedelta(days=7),
+        )
+    )
+    follow_overdue = db.scalar(
+        select(func.count())
+        .select_from(Application)
+        .join(Job, Application.job_id == Job.id)
+        .where(
+            Job.user_id == user.id,
+            Application.status.not_in(["rejected", "accepted"]),
+            Application.follow_up_due_at < today,
+        )
+    )
     closed = by_status["rejected"] + by_status["accepted"]
     return {
         "total_jobs": total_jobs,
@@ -603,6 +720,11 @@ def stats(
         "by_status": by_status,
         "upcoming_deadlines_7d": upcoming,
         "overdue_deadlines": overdue,
+        "employer_deadlines_due_soon": upcoming,
+        "employer_deadlines_overdue": overdue,
+        "follow_ups_due_soon": follow_soon,
+        "follow_ups_overdue": follow_overdue,
+        "timezone": user.timezone or "Asia/Dhaka",
         "active_applications": sum(by_status.values()) - closed,
         "closed_applications": closed,
     }

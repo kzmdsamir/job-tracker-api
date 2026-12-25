@@ -1,11 +1,13 @@
 export const API_URL = (process.env.NEXT_PUBLIC_API_URL || "https://job-tracker-api-n9h5.onrender.com").replace(/\/$/, "");
 export type Status = "saved"|"applied"|"screening"|"interview"|"offer"|"rejected"|"accepted";
 export const STATUSES: Status[] = ["saved","applied","screening","interview","offer","rejected","accepted"];
-export interface User { id:number; email:string; full_name:string|null; created_at:string }
+export interface User { id:number; email:string; full_name:string|null; timezone:string; created_at:string; auth_type?:string|null; scopes?:string[]|null }
 export interface Company { id:number; name:string; website:string|null; location:string|null; created_at:string }
-export interface Job { id:number; user_id:number; company_id:number|null; title:string; location:string|null; salary_min:number|null; salary_max:number|null; source_url:string|null; deadline:string|null; created_at:string; company:Company|null }
-export interface Application { id:number; job_id:number; status:Status; applied_at:string|null; next_step:string|null; created_at:string; updated_at:string; job:Job|null }
-export interface Stats { total_jobs:number; total_companies:number; total_applications:number; by_status:Record<string,number>; upcoming_deadlines_7d:number }
+export type WorkMode = "remote"|"hybrid"|"onsite";
+export interface Job { id:number; user_id:number; company_id:number|null; title:string; location:string|null; salary_min:number|null; salary_max:number|null; source_url:string|null; deadline:string|null; work_mode:WorkMode|null; tags:string[]; currency:string|null; description:string|null; created_at:string; company:Company|null }
+export interface Application { id:number; job_id:number; status:Status; applied_at:string|null; follow_up_due_at:string|null; next_step:string|null; created_at:string; updated_at:string; job:Job|null }
+export interface Note { id:number; application_id:number; body:string; created_at:string }
+export interface Stats { total_jobs:number; total_companies:number; total_applications:number; by_status:Record<string,number>; upcoming_deadlines_7d:number; overdue_deadlines:number; employer_deadlines_due_soon:number; employer_deadlines_overdue:number; follow_ups_due_soon:number; follow_ups_overdue:number; timezone:string; active_applications:number; closed_applications:number }
 export interface Page<T> { items:T[]; total:number; skip:number; limit:number }
 
 export class ApiError extends Error {

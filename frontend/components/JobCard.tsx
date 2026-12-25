@@ -1,7 +1,8 @@
 "use client";
 import { useRef, useState } from "react";
 import type { Application, Status } from "../lib/api";
-import { JobExtras, deadlineInfo, extractTech, fmtDateShort, fmtSalary, hashHue, companyInitials, inferWorkMode } from "../lib/utils";
+import { deadlineInfo, extractTech, fmtDateShort, fmtSalary, hashHue, companyInitials, inferWorkMode } from "../lib/utils";
+import { toDisplayWorkMode } from "../lib/extrasSync";
 import { Icon, PortalMenu, StatusPillSelect, icons } from "./ui";
 
 export interface CardActions {
@@ -12,8 +13,8 @@ export interface CardActions {
   onNextStep: (app: Application, text: string) => void;
 }
 
-export default function JobCard({ app, extras, actions, dragging, onDragStart, onDragEnd }: {
-  app: Application; extras?: JobExtras; actions: CardActions;
+export default function JobCard({ app, actions, dragging, onDragStart, onDragEnd }: {
+  app: Application; actions: CardActions;
   dragging?: boolean; onDragStart?: () => void; onDragEnd?: () => void;
 }) {
   const [menu, setMenu] = useState(false);
@@ -23,9 +24,9 @@ export default function JobCard({ app, extras, actions, dragging, onDragStart, o
   const job = app.job;
   const companyName = job?.company?.name || "No company";
   const hue = hashHue(companyName);
-  const tech = extractTech(job?.title || "", extras?.tags || []);
-  const salary = job ? fmtSalary(job.salary_min, job.salary_max, extras?.currency) : null;
-  const workMode = inferWorkMode(job?.location || null, extras);
+  const tech = extractTech(job?.title || "", job?.tags || []);
+  const salary = job ? fmtSalary(job.salary_min, job.salary_max, job.currency || undefined) : null;
+  const workMode = toDisplayWorkMode(job?.work_mode) || inferWorkMode(job?.location || null);
   const dl = job?.deadline ? deadlineInfo(job.deadline) : null;
 
   return (
@@ -82,6 +83,7 @@ export default function JobCard({ app, extras, actions, dragging, onDragStart, o
         <div className="cardDates">
           {dl && <span className={`deadline ${dl.tone}`}><Icon d={icons.clock} size={11} />{dl.label}</span>}
           {app.applied_at && <span className="appliedDate mono">{app.status === "saved" ? "Saved" : "Applied"} {fmtDateShort(app.applied_at)}</span>}
+          {app.follow_up_due_at && <span className="appliedDate mono">Follow up {fmtDateShort(app.follow_up_due_at)}</span>}
         </div>
         <StatusPillSelect status={app.status} label={`Status for ${job?.title || "job"}`} onChange={(s) => actions.onMove(app, s)} />
       </div>

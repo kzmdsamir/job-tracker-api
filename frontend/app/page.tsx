@@ -1,9 +1,9 @@
 "use client";
 import { FormEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Application, Company, Job, Page, STATUSES, Stats, Status, User, api, ApiError, SESSION_EXPIRED_EVENT } from "../lib/api";
+import { Application, Company, Job, Note, Page, STATUSES, Stats, Status, User, api, ApiError, SESSION_EXPIRED_EVENT } from "../lib/api";
 import {
   JobExtras, NEXT_STAGE, STAGE_LABEL, deadlineInfo, fmtDate, fmtSalary, hashHue,
-  companyInitials, inferWorkMode, loadExtras, relDays, saveExtras, todayISO,
+  companyInitials, inferWorkMode, loadExtras, relDays, todayISO,
 } from "../lib/utils";
 import { ConfirmDialog, DeadlineBadge, EmptyState, Icon, OverflowMenu, SkeletonBoard, Spinner, StatusPill, StatusPillSelect, Toast, Toasts, icons } from "../components/ui";
 import KpiStrip from "../components/KpiStrip";
@@ -11,6 +11,10 @@ import PipelineToolbar, { EMPTY_FILTERS, Filters } from "../components/PipelineT
 import JobCard from "../components/JobCard";
 import KanbanColumn from "../components/KanbanColumn";
 import AddJobDrawer, { EMPTY_JOB_FORM, JobFormState } from "../components/AddJobDrawer";
+import {
+  LEGACY_EXTRAS_SYNCED_KEY, executeLegacyExtrasSync, hasLegacyExtras,
+  planLegacyExtrasSync, toApiWorkMode, toDisplayWorkMode,
+} from "../lib/extrasSync";
 
 type AuthResponse = { access_token: string; token_type: string; user: User };
 type View = "pipeline" | "jobs" | "companies" | "applications" | "analytics";
@@ -32,7 +36,9 @@ export default function Home() {
   const [companies, setCompanies] = useState<Company[]>([]);
   const [jobs, setJobs] = useState<Job[]>([]);
   const [applications, setApplications] = useState<Application[]>([]);
-  const [extras, setExtras] = useState<Record<string, JobExtras>>({});
+  const [legacyExtras, setLegacyExtras] = useState<Record<string, JobExtras>>({});
+  const [legacySynced, setLegacySynced] = useState(true);
+  const [syncingLegacy, setSyncingLegacy] = useState(false);
   const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
@@ -65,7 +71,8 @@ export default function Home() {
 
   useEffect(() => {
     setToken(localStorage.getItem("job_tracker_token"));
-    setExtras(loadExtras());
+    setLegacyExtras(loadExtras());
+    setLegacySynced(localStorage.getItem(LEGACY_EXTRAS_SYNCED_KEY) === "true");
     setCollapsed(localStorage.getItem("jt_sidebar") === "collapsed");
     setTheme(document.documentElement.dataset.theme === "dark" ? "dark" : "light");
     const hash = window.location.hash.replace("#", "");
@@ -143,7 +150,51 @@ export default function Home() {
   function toggleSidebar() {
     setCollapsed((c) => { localStorage.setItem("jt_sidebar", c ? "open" : "collapsed"); return !c; });
   }
-  function persistExtras(next: Record<string, JobExtras>) { setExtras(next); saveExtras(next); }
+  const legacyPlan = useMemo(
+    () => planLegacyExtrasSync(legacyExtras, jobs, applications),
+    [legacyExtras, jobs, applications],
+  );
+  const showLegacySync =
+    Boolean(token && user) && !legacySynced && hasLegacyExtras(legacyExtras);
+
+  async function syncLegacyExtras() {
+    if (!token || syncingLegacy) return;
+    setSyncingLegacy(true);
+    try {
+      const result = await executeLegacyExtrasSync(legacyPlan, {
+        patchJob: (jobId, patch) =>
+          api(`/jobs/${jobId}`, token, { method: "PATCH", body: JSON.stringify(patch) }),
+        patchApplication: (applicationId, patch) =>
+          api(`/applications/${applicationId}`, token, {
+            method: "PATCH", body: JSON.stringify(patch),
+          }),
+        listNoteBodies: async (applicationId) => {
+          const page = await api<Page<Note>>(
+            `/applications/${applicationId}/notes?limit=100`, token,
+          );
+          return page.items.map((note) => note.body);
+        },
+        createNote: (applicationId, body) =>
+          api(`/applications/${applicationId}/notes`, token, {
+            method: "POST", body: JSON.stringify({ body }),
+          }),
+      });
+      // Keep the raw legacy backup intact; only record that sync succeeded.
+      localStorage.setItem(LEGACY_EXTRAS_SYNCED_KEY, "true");
+      setLegacySynced(true);
+      toast(
+        `Local details synced: ${result.jobPatches + result.applicationPatches} record${result.jobPatches + result.applicationPatches === 1 ? "" : "s"} updated, ${result.notesCreated} note${result.notesCreated === 1 ? "" : "s"} saved.`,
+      );
+      await load(token);
+    } catch (e) {
+      toast(
+        e instanceof Error
+          ? `Sync did not finish: ${e.message}. Local backup kept; try again.`
+          : "Sync did not finish. Local backup kept; try again.",
+        "error",
+      );
+    } finally { setSyncingLegacy(false); }
+  }
 
   async function submitAuth(e: FormEvent) {
     e.preventDefault(); setLoading(true); setError("");
@@ -190,15 +241,19 @@ export default function Home() {
 
   function formForJob(job: Job): JobFormState {
     const app = appByJob.get(job.id);
-    const ex = extras[String(job.id)] || {};
+    const ex = legacySynced ? {} : legacyExtras[String(job.id)] || {};
     return {
       title: job.title, companyName: job.company?.name || "", companyWebsite: job.company?.website || "",
-      location: job.location || "", workMode: inferWorkMode(job.location, ex) || "On-site",
+      location: job.location || "",
+      workMode: toDisplayWorkMode(job.work_mode) || inferWorkMode(job.location, ex) || "On-site",
       stage: app?.status || "saved", appliedAt: app?.applied_at || "", deadline: job.deadline || "",
       salaryMin: job.salary_min != null ? String(job.salary_min) : "",
       salaryMax: job.salary_max != null ? String(job.salary_max) : "",
-      currency: ex.currency || "BDT", tags: ex.tags || [], nextStep: app?.next_step || "",
-      reminder: ex.reminder || "", sourceUrl: job.source_url || "", notes: ex.notes || "",
+      currency: job.currency || ex.currency || "BDT",
+      tags: job.tags?.length ? job.tags : ex.tags || [],
+      nextStep: app?.next_step || "",
+      reminder: app?.follow_up_due_at || ex.reminder || "",
+      sourceUrl: job.source_url || "", notes: job.description || "",
     };
   }
 
@@ -220,20 +275,21 @@ export default function Home() {
         salary_min: form.salaryMin ? Number(form.salaryMin) : null,
         salary_max: form.salaryMax ? Number(form.salaryMax) : null,
         source_url: form.sourceUrl || null, deadline: form.deadline || null,
+        work_mode: toApiWorkMode(form.workMode),
+        tags: form.tags, currency: form.currency || null,
+        description: form.notes.trim() || null,
       };
       const job = editingJobId
         ? await api<Job>(`/jobs/${editingJobId}`, token, { method: "PATCH", body: JSON.stringify(body) })
         : await api<Job>("/jobs", token, { method: "POST", body: JSON.stringify(body) });
 
-      persistExtras({
-        ...extras,
-        [String(job.id)]: { workMode: form.workMode, tags: form.tags, currency: form.currency, notes: form.notes, reminder: form.reminder },
-      });
-
       const existingApp = appByJob.get(job.id);
       const appBody = {
         status: form.stage,
-        applied_at: form.stage === "saved" ? (form.appliedAt || null) : (form.appliedAt || todayISO()),
+        // Omit applied_at when entering Applied without an explicit date:
+        // the backend defaults it in the user's stored timezone.
+        ...(form.appliedAt ? { applied_at: form.appliedAt } : {}),
+        follow_up_due_at: form.reminder || null,
         next_step: form.nextStep || null,
       };
       if (existingApp) {
@@ -260,10 +316,10 @@ export default function Home() {
           title: app.job.title, company_id: app.job.company_id, location: app.job.location,
           salary_min: app.job.salary_min, salary_max: app.job.salary_max,
           source_url: app.job.source_url, deadline: app.job.deadline,
+          work_mode: app.job.work_mode, tags: app.job.tags,
+          currency: app.job.currency, description: app.job.description,
         }),
       });
-      const ex = extras[String(app.job.id)];
-      if (ex) persistExtras({ ...extras, [String(job.id)]: { ...ex } });
       await api("/applications", token, { method: "POST", body: JSON.stringify({ job_id: job.id, status: "saved" }) });
       toast("Duplicated into Saved.");
       await load(token);
@@ -294,13 +350,13 @@ export default function Home() {
         body: JSON.stringify({
           title: job.title, company_id: job.company_id, location: job.location,
           salary_min: job.salary_min, salary_max: job.salary_max, source_url: job.source_url, deadline: job.deadline,
+          work_mode: job.work_mode, tags: job.tags, currency: job.currency,
+          description: job.description,
         }),
       });
-      const ex = extras[String(job.id)];
-      if (ex) persistExtras({ ...extras, [String(restored.id)]: { ...ex } });
       if (app) await api("/applications", token, {
         method: "POST",
-        body: JSON.stringify({ job_id: restored.id, status: app.status, applied_at: app.applied_at, next_step: app.next_step }),
+        body: JSON.stringify({ job_id: restored.id, status: app.status, applied_at: app.applied_at, follow_up_due_at: app.follow_up_due_at, next_step: app.next_step }),
       });
       toast("Job restored.");
       await load(token);
@@ -328,7 +384,7 @@ export default function Home() {
           await load(token);
           toast("Application deleted.", "ok", async () => {
             try {
-              await api("/applications", token, { method: "POST", body: JSON.stringify({ job_id: app.job_id, status: app.status, applied_at: app.applied_at, next_step: app.next_step }) });
+              await api("/applications", token, { method: "POST", body: JSON.stringify({ job_id: app.job_id, status: app.status, applied_at: app.applied_at, follow_up_due_at: app.follow_up_due_at, next_step: app.next_step }) });
               toast("Application restored."); await load(token);
             } catch { toast("Undo failed.", "error"); }
           });
@@ -354,14 +410,14 @@ export default function Home() {
 
   async function markApplied(job: Job) {
     try {
-      await api("/applications", token, { method: "POST", body: JSON.stringify({ job_id: job.id, status: "applied", applied_at: todayISO() }) });
+      await api("/applications", token, { method: "POST", body: JSON.stringify({ job_id: job.id, status: "applied" }) });
       toast(`Marked applied: ${job.title}`);
       await load(token);
     } catch (e) { toast(e instanceof Error ? e.message : "Could not mark applied.", "error"); }
   }
 
   function exportData() {
-    const blob = new Blob([JSON.stringify({ exported_at: new Date().toISOString(), companies, jobs, applications, extras }, null, 2)], { type: "application/json" });
+    const blob = new Blob([JSON.stringify({ exported_at: new Date().toISOString(), companies, jobs, applications }, null, 2)], { type: "application/json" });
     const a = document.createElement("a");
     a.href = URL.createObjectURL(blob);
     a.download = "job-tracker-export.json";
@@ -389,12 +445,12 @@ export default function Home() {
         }
         const job = await api<Job>("/jobs", token, {
           method: "POST",
-          body: JSON.stringify({ title: j.title, company_id: companyId, location: j.location, salary_min: j.salary_min, salary_max: j.salary_max, source_url: j.source_url, deadline: j.deadline }),
+          body: JSON.stringify({ title: j.title, company_id: companyId, location: j.location, salary_min: j.salary_min, salary_max: j.salary_max, source_url: j.source_url, deadline: j.deadline, work_mode: j.work_mode || null, tags: j.tags || [], currency: j.currency || null, description: j.description || null }),
         });
         const app = (data.applications || []).find((a: Application) => a.job_id === j.id);
         await api("/applications", token, {
           method: "POST",
-          body: JSON.stringify({ job_id: job.id, status: app?.status || "saved", applied_at: app?.applied_at || null, next_step: app?.next_step || null }),
+          body: JSON.stringify({ job_id: job.id, status: app?.status || "saved", applied_at: app?.applied_at || null, follow_up_due_at: app?.follow_up_due_at || null, next_step: app?.next_step || null }),
         });
         count++;
       }
@@ -411,7 +467,8 @@ export default function Home() {
     if (filters.status && status !== filters.status) return false;
     if (filters.company && String(job.company_id) !== filters.company) return false;
     if (filters.workMode) {
-      const wm = inferWorkMode(job.location, extras[String(job.id)]);
+      const wm = toDisplayWorkMode(job.work_mode) ||
+        inferWorkMode(job.location, legacySynced ? undefined : legacyExtras[String(job.id)]);
       if (filters.workMode === "unset" ? wm : wm !== filters.workMode) return false;
     }
     if (filters.deadline) {
@@ -425,7 +482,7 @@ export default function Home() {
       }
     }
     return true;
-  }, [filters, extras]);
+  }, [filters, legacyExtras, legacySynced]);
 
   const filteredApps = useMemo(() => applications.filter((a) => matches(a.job, a.status)), [applications, matches]);
   const filteredJobs = useMemo(() => {
@@ -540,6 +597,22 @@ export default function Home() {
       </header>
 
       <main className="main">
+        {showLegacySync && (
+          <section className="syncBanner" role="status">
+            <div>
+              <b>Found local job details not yet saved to the cloud</b>
+              <p>
+                Work mode, tags, notes, and reminders from this browser can be
+                synced safely. Existing cloud values will not be overwritten,
+                and the local backup stays in place.
+              </p>
+            </div>
+            <button type="button" className="btn primary" disabled={syncingLegacy}
+              onClick={() => void syncLegacyExtras()}>
+              {syncingLegacy ? <><Spinner />Syncing</> : "Sync now"}
+            </button>
+          </section>
+        )}
         {view === "pipeline" && (
           <>
             <div className="pageHead">
@@ -596,7 +669,7 @@ export default function Home() {
                         onAdd={(s) => openDrawer({ ...EMPTY_JOB_FORM, stage: s, appliedAt: s !== "saved" ? todayISO() : "" }, null)}
                         onDropApp={(id, s) => { const app = applications.find((a) => a.id === id); if (app) void moveStatus(app, s); }}>
                         {cards.map((app) => (
-                          <JobCard key={app.id} app={app} extras={app.job ? extras[String(app.job.id)] : undefined}
+                          <JobCard key={app.id} app={app}
                             actions={cardActions} dragging={dragId === app.id}
                             onDragStart={() => setDragId(app.id)} onDragEnd={() => setDragId(null)} />
                         ))}
@@ -699,10 +772,9 @@ export default function Home() {
                         action={<button type="button" className="btn primary" onClick={() => openDrawer(EMPTY_JOB_FORM, null)}>Add job</button>} /></td></tr>
                     : filteredJobs.map((job) => {
                       const app = appByJob.get(job.id);
-                      const ex = extras[String(job.id)];
-                      const salary = fmtSalary(job.salary_min, job.salary_max, ex?.currency);
+                      const salary = fmtSalary(job.salary_min, job.salary_max, job.currency || undefined);
                       const next = app ? NEXT_STAGE[app.status] : undefined;
-                      const mode = inferWorkMode(job.location, ex);
+                      const mode = toDisplayWorkMode(job.work_mode) || inferWorkMode(job.location);
                       return (
                         <tr key={job.id}>
                           <td><div className="roleCell">
@@ -737,8 +809,7 @@ export default function Home() {
                     action={<button type="button" className="btn primary" onClick={() => openDrawer(EMPTY_JOB_FORM, null)}>Add job</button>} />
                 : filteredJobs.map((job) => {
                   const app = appByJob.get(job.id);
-                  const ex = extras[String(job.id)];
-                  const salary = fmtSalary(job.salary_min, job.salary_max, ex?.currency);
+                  const salary = fmtSalary(job.salary_min, job.salary_max, job.currency || undefined);
                   const next = app ? NEXT_STAGE[app.status] : undefined;
                   return (
                     <div className="listRow" key={job.id}>

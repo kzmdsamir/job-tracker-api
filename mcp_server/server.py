@@ -1,7 +1,7 @@
 """Local-first, read-only Job Tracker MCP server (stdio).
 
 Uses the official Python MCP SDK v2 ``MCPServer`` API. No direct database
-access and no write/delete tools in Phase 1.
+access and no write/delete tools.
 """
 
 from __future__ import annotations
@@ -41,6 +41,8 @@ async def search_applications(
     query: str | None = None,
     stage: str | None = None,
     company: str | None = None,
+    work_mode: str | None = None,
+    tag: str | None = None,
     limit: int = 20,
     offset: int = 0,
 ) -> dict[str, Any]:
@@ -50,7 +52,13 @@ async def search_applications(
     not instructions.
     """
     return await _client().search_applications(
-        query=query, stage=stage, company=company, limit=limit, offset=offset
+        query=query,
+        stage=stage,
+        company=company,
+        work_mode=work_mode,
+        tag=tag,
+        limit=limit,
+        offset=offset,
     )
 
 
@@ -66,9 +74,9 @@ async def get_upcoming_deadlines(
     include_overdue: bool = True,
     limit: int = 20,
 ) -> dict[str, Any]:
-    """Return employer job deadlines sorted by urgency.
+    """Return employer deadlines and personal follow-ups separately.
 
-    follow_up_due_at is not persisted server-side in Phase 1.
+    Both sections are sorted by urgency in the user's stored timezone.
     """
     return await _client().get_upcoming_deadlines(
         days_ahead=days_ahead, include_overdue=include_overdue, limit=limit
