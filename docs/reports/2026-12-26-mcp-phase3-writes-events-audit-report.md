@@ -2,7 +2,7 @@
 
 Date: 2026-12-26
 Issue: https://github.com/kzmdsamir/job-tracker-api/issues/8
-Version: backend v0.10.0 (local; production steps pending)
+Version: backend v0.10.0 (production verified)
 
 ## Implemented
 
@@ -54,11 +54,30 @@ Version: backend v0.10.0 (local; production steps pending)
     events in application details.
 - Stdio tool list verified with pinned SDK: exactly 10 tools.
 
-## Production checklist (pending)
+## Production checklist (complete)
 
-- [ ] Run `migrations/2026-12-26_phase3_writes_events_audit.sql` on Supabase prod; verify the 3 tables exist.
-- [ ] Push/deploy Render v0.10.0; verify `/health` and `/health/db`.
-- [ ] Live smoke with temporary `tracker:read,tracker:write` PAT:
+- [x] Run `migrations/2026-12-26_phase3_writes_events_audit.sql` on Supabase prod; verify the 3 tables exist.
+- [x] Push/deploy Render v0.10.0; verify `/health` and `/health/db`.
+- [x] Live smoke with temporary `tracker:read,tracker:write` PAT:
       quick-add → retry same key (count +1 only) → move stage →
       set follow-up → add note → details shows events → clean up test
       record and revoke PAT (confirm `401` after revoke).
+
+## Production verification (2026-12-26)
+
+- Render `/health` ok on **v0.10.0**; `/health/db` ok.
+- Temporary PAT (`tracker:read` + `tracker:write`) over stdio MCP:
+  exactly 10 tools listed; identity confirmed PAT auth and scopes.
+- `quick_add_application` created one test record (totals 30/27/30 →
+  31/28/31); retry with the same idempotency key returned
+  `idempotent_replay: true` with the same IDs and no extra rows.
+- `move_application_stage` (saved → applied, applied date defaulted in
+  Asia/Dhaka), `update_job_details`, `set_follow_up`, and
+  `add_application_note` all succeeded.
+- `get_application_details` returned events `created`,
+  `stage_changed`, `follow_up_set`, `note_added` and both notes.
+- Test record cleaned up (notes/application/job/company deleted);
+  totals restored to 30/27/30.
+- Test PAT revoked; follow-up REST call returned `401` and the MCP
+  identity call was rejected as expired/revoked. No credential or PAT
+  stored or reported; smoke script deleted.
