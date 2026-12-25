@@ -5,6 +5,7 @@ Naming: `YYYY-MM-DD-<topic>-report.md`, newest first.
 
 | Date | Report | Result |
 |---|---|---|
+| 2026-12-26 | [MCP Phase 3 writes/events/audit](2026-12-26-mcp-phase3-writes-events-audit-report.md) | Atomic idempotent quick-add, events + audit, 10 MCP tools, 41 tests |
 | 2026-12-26 | [MCP Phase 2 persisted fields](2026-12-26-mcp-phase2-persisted-fields-report.md) | Typed job fields, follow-ups, timezone, safe legacy sync, read-only MCP |
 | 2026-12-26 | [Session-expired UX](2026-12-26-session-expired-ux-report.md) | 401 clears token, login redirect, 7-day token, 24 tests |
 | 2026-12-25 | [MCP Phase 1 PAT](2026-12-25-mcp-phase1-pat-report.md) | Local read-only stdio MCP, scoped PATs, 23+3 tests |

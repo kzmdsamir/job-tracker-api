@@ -217,3 +217,56 @@ def test_phase2_deadlines_are_separate_sections():
     assert result["employer_deadlines"][0]["job_deadline"] == "2999-01-01"
     assert result["follow_ups"][0]["type"] == "follow_up"
     assert result["follow_ups"][0]["follow_up_due_at"] == "2999-01-02"
+
+
+def test_phase3_quick_add_sends_idempotency_key_and_retries_same_key():
+    keys = []
+    calls = {"count": 0}
+
+    def handler(request):
+        calls["count"] += 1
+        keys.append(request.headers["idempotency-key"])
+        if calls["count"] == 1:
+            raise httpx.ReadTimeout("slow", request=request)
+        return httpx.Response(201, json={"company_id": 1, "job_id": 2, "application_id": 3,
+                                         "stage": "saved", "possible_duplicates": []})
+
+    client = JobTrackerClient("https://api.example.test", "jt_pat_test",
+                              transport=httpx.MockTransport(handler))
+    result = run(client.quick_add_application("Backend Engineer", "Example Co",
+                                              idempotency_key="fixed-key"))
+    assert result["status"] == "created"
+    assert result["idempotency_key"] == "fixed-key"
+    assert keys == ["fixed-key", "fixed-key"]
+
+
+def test_phase3_write_timeout_without_key_is_uncertain_no_retry():
+    calls = {"count": 0}
+
+    def handler(request):
+        calls["count"] += 1
+        raise httpx.ReadTimeout("slow", request=request)
+
+    client = JobTrackerClient("https://api.example.test", "jt_pat_test",
+                              transport=httpx.MockTransport(handler))
+    result = run(client.move_application_stage(5, "screening"))
+    assert result["status"] == "uncertain"
+    assert "Do not claim success" in result["message"]
+    assert calls["count"] == 1
+
+
+def test_phase3_details_include_events():
+    def handler(request):
+        if request.url.path.endswith("/events"):
+            return httpx.Response(200, json={"items": [{"id": 1, "event_type": "created",
+                                        "from_stage": None, "to_stage": "saved",
+                                        "summary": "Application created", "occurred_at": "2026-12-26T00:00:00Z"}], "total": 1})
+        if request.url.path.endswith("/notes"):
+            return httpx.Response(200, json={"items": [], "total": 0})
+        return httpx.Response(200, json={"id": 5, "status": "saved", "job": {"id": 6, "title": "Role"}})
+
+    client = JobTrackerClient("https://api.example.test", "jt_pat_test",
+                              transport=httpx.MockTransport(handler))
+    result = run(client.get_application_details(5))
+    assert result["events"][0]["event_type"] == "created"
+    assert result["events_total"] == 1

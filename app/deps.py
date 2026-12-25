@@ -28,6 +28,7 @@ class AuthContext:
     auth_type: str  # "jwt" or "pat"
     scopes: list[str]
     token_id: int | None = None
+    token_label: str | None = None
 
 
 def reset_pat_rate_limits() -> None:
@@ -115,7 +116,7 @@ def get_auth_context(
             raise _unauthorized("User not found")
         record.last_used_at = now
         db.commit()
-        return AuthContext(user=user, auth_type="pat", scopes=scopes, token_id=record.id)
+        return AuthContext(user=user, auth_type="pat", scopes=scopes, token_id=record.id, token_label=record.label)
 
     payload = decode_access_token(token)
     if not payload or not payload.get("sub"):

@@ -46,6 +46,9 @@ class User(Base):
     )
 
     jobs: Mapped[list["Job"]] = relationship(back_populates="user")
+    idempotency_keys: Mapped[list["IdempotencyKey"]] = relationship(back_populates="user")
+    application_events: Mapped[list["ApplicationEvent"]] = relationship(back_populates="user")
+    audit_logs: Mapped[list["AuditLog"]] = relationship(back_populates="user")
     api_tokens: Mapped[list["ApiToken"]] = relationship(back_populates="user")
     companies: Mapped[list["Company"]] = relationship(back_populates="user")
 
@@ -198,3 +201,56 @@ class ApiToken(Base):
     last_used_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
     user: Mapped[User] = relationship(back_populates="api_tokens")
+
+
+class IdempotencyKey(Base):
+    __tablename__ = "idempotency_keys"
+    __table_args__ = (UniqueConstraint("user_id", "operation", "key"),)
+
+    id: Mapped[int] = mapped_column(PK, primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
+    key: Mapped[str] = mapped_column(String(255), nullable=False)
+    operation: Mapped[str] = mapped_column(String(100), nullable=False)
+    payload_hash: Mapped[str] = mapped_column(String(64), nullable=False)
+    status_code: Mapped[int] = mapped_column(Integer, nullable=False)
+    response_body: Mapped[dict] = mapped_column(JSONB().with_variant(JSON(), "sqlite"), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False)
+    user: Mapped[User] = relationship(back_populates="idempotency_keys")
+
+
+class ApplicationEvent(Base):
+    """Business timeline for an application (separate from audit logs)."""
+    __tablename__ = "application_events"
+    __table_args__ = (CheckConstraint("event_type IN ('created','stage_changed','follow_up_set','note_added','recruiter_replied','follow_up_sent')"),)
+
+    id: Mapped[int] = mapped_column(PK, primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
+    application_id: Mapped[int] = mapped_column(ForeignKey("applications.id", ondelete="CASCADE"), nullable=False, index=True)
+    event_type: Mapped[str] = mapped_column(String(50), nullable=False, index=True)
+    from_stage: Mapped[str | None] = mapped_column(String(50))
+    to_stage: Mapped[str | None] = mapped_column(String(50))
+    summary: Mapped[str] = mapped_column(Text, nullable=False)
+    occurred_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False, index=True)
+    user: Mapped[User] = relationship(back_populates="application_events")
+    application: Mapped[Application] = relationship()
+
+
+class AuditLog(Base):
+    """Accountability record: which actor/client/tool changed what."""
+    __tablename__ = "audit_logs"
+    __table_args__ = (
+        CheckConstraint("actor_type IN ('web_jwt','mcp_pat')"),
+        CheckConstraint("outcome IN ('success','rejected','error')"),
+    )
+
+    id: Mapped[int] = mapped_column(PK, primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
+    actor_type: Mapped[str] = mapped_column(String(20), nullable=False)
+    token_id: Mapped[int | None] = mapped_column(ForeignKey("api_tokens.id", ondelete="SET NULL"), index=True)
+    token_label: Mapped[str | None] = mapped_column(String(255))
+    action: Mapped[str] = mapped_column(String(100), nullable=False, index=True)
+    resource_type: Mapped[str] = mapped_column(String(50), nullable=False)
+    resource_id: Mapped[str | None] = mapped_column(String(64))
+    outcome: Mapped[str] = mapped_column(String(20), nullable=False, default="success")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False, index=True)
+    user: Mapped[User] = relationship(back_populates="audit_logs")

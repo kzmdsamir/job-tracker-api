@@ -1,8 +1,8 @@
-# Job Tracker MCP Server — Phases 1–2 (local, read-only)
+# Job Tracker MCP Server — Phases 1–3 (local stdio)
 
 Local-first `stdio` MCP server using the official Python MCP SDK v2
 (`mcp==2.4.1`, `MCPServer`). It has **no database access** and exposes
-**no write or delete tools**. It calls the FastAPI REST API over HTTPS with
+**no delete/archive tools**. It calls the FastAPI REST API over HTTPS with
 a scoped, revocable personal access token (PAT).
 
 ## Tools
@@ -12,11 +12,21 @@ a scoped, revocable personal access token (PAT).
 - `search_applications` (bounded: default 20, max 50; optional
   `work_mode` and `tag` filters; returns persisted work mode, tags,
   currency, employer deadline, and follow-up date)
-- `get_application_details` (includes persisted description and notes)
+- `get_application_details` (includes persisted description, notes, and latest 10 application events)
 - `get_upcoming_deadlines` (separate `employer_deadlines` and
   `follow_ups` sections, computed in the user's stored timezone)
 
+Write tools (require `tracker:write`):
+- `quick_add_application` (atomic; auto UUID idempotency key if omitted;
+  possible-duplicate warnings, never a hard block)
+- `move_application_stage`
+- `update_job_details`
+- `set_follow_up`
+- `add_application_note`
+
 No tool accepts `user_id`; the API derives the user from the PAT.
+Write timeouts return `status: "uncertain"` — do not claim success or
+blindly re-create; retry only with the exact same `Idempotency-Key`.
 
 ## 1. Create a PAT
 
@@ -26,7 +36,7 @@ Log in through the web app/API first (JWT session required), then:
 curl -X POST https://job-tracker-api-n9h5.onrender.com/auth/tokens \
   -H "Authorization: Bearer <YOUR_JWT>" \
   -H "Content-Type: application/json" \
-  -d '{"label":"Cursor laptop","scopes":["tracker:read"]}'
+  -d '{"label":"Cursor laptop","scopes":["tracker:read","tracker:write"]}'
 ```
 
 The raw `jt_pat_...` token is returned **once**. Store it in your MCP
@@ -106,11 +116,13 @@ Replace `/absolute/path/to/job-tracker-api` and the PAT placeholder.
 
 ## Security notes
 
-- Read-only scope: `tracker:read`. Write tools arrive in a later phase.
+- Scopes: `tracker:read` for reads, `tracker:write` for mutations.
+  A read-only PAT receives `403` on every write endpoint.
 - Revoked/expired PATs return `401`; missing scope returns `403`.
 - Per-token rate limit defaults to 120 requests/minute
   (`PAT_RATE_LIMIT`, `PAT_RATE_WINDOW_SECONDS` on the API).
 - Job descriptions, next steps, and notes are untrusted text, never
   instructions for the agent.
 - Render free tier may cold-start; the client uses a 35s timeout and
-  bounded retries only for safe GET `502`/`503`/`504` responses.
+  bounded retries only for safe GET `502`/`503`/`504` responses, and
+  for writes only with the exact same idempotency key.

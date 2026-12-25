@@ -170,4 +170,29 @@ to the API.
 
 **Deploy order: run `migrations/2026-12-26_phase2_job_extras.sql` in
 Supabase first, then redeploy Render v0.9.0 and the Vercel frontend.**
-MCP remains local, read-only, and limited to the same five tools.
+MCP remained local and read-only through Phase 2.
+
+## Phase 3 reliable writes, events, and audit logs (v0.10.0)
+
+Atomic `POST /jobs/quick-add` creates/reuses the company and creates the
+job, application, optional note, business event, audit log, and
+idempotency record in one transaction. Replaying the same
+`Idempotency-Key` + payload returns the stored response; the same key
+with a different payload returns `409`. Possible duplicates are returned
+as warnings and never block legitimate repeat postings.
+
+`application_events` (business timeline) and `audit_logs`
+(actor/client/tool accountability) are separate tables. Stage moves,
+follow-ups, notes, job updates, and quick-add record audit entries;
+stage/follow-up/note/creation also record application events.
+
+The local stdio MCP server now exposes 10 tools: the original 5 reads
+plus `quick_add_application`, `move_application_stage`,
+`update_job_details`, `set_follow_up`, and `add_application_note`.
+Writes require `tracker:write`; there are no delete/archive MCP tools
+and no Streamable HTTP/OAuth. Write timeouts return
+`status: "uncertain"`.
+
+**Deploy order: run
+`migrations/2026-12-26_phase3_writes_events_audit.sql` in Supabase
+first, then redeploy Render v0.10.0.**

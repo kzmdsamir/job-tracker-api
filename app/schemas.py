@@ -278,6 +278,7 @@ class ApplicationPatch(BaseModel):
     applied_at: date | None = None
     follow_up_due_at: date | None = None
     next_step: str | None = None
+    reason: str | None = Field(default=None, max_length=500)
 
 
 class ApplicationOut(BaseModel):
@@ -344,3 +345,82 @@ class StatsOut(BaseModel):
     timezone: str = "Asia/Dhaka"
     active_applications: int = 0
     closed_applications: int = 0
+
+
+class QuickAddIn(BaseModel):
+    role_title: str = Field(min_length=1, max_length=255)
+    company_name: str = Field(min_length=1, max_length=255)
+    stage: ApplicationStatus = ApplicationStatus.saved
+    location: str | None = Field(default=None, max_length=255)
+    work_mode: WorkMode | None = None
+    tags: list[str] = Field(default_factory=list)
+    salary_min: int | None = Field(default=None, ge=0)
+    salary_max: int | None = Field(default=None, ge=0)
+    currency: str | None = Field(default=None, max_length=3)
+    job_url: str | None = None
+    job_deadline: date | None = None
+    applied_date: date | None = None
+    next_step: str | None = None
+    follow_up_due_at: date | None = None
+    description: str | None = Field(default=None, max_length=10000)
+    initial_note: str | None = None
+
+    _tags = field_validator("tags")(_clean_tags)
+    _currency = field_validator("currency")(_clean_currency)
+    _description = field_validator("description")(_clean_description)
+
+    @field_validator("role_title", "company_name")
+    @classmethod
+    def _required_text(cls, value: str) -> str:
+        value = value.strip()
+        if not value:
+            raise ValueError("must not be blank")
+        return value
+
+    @field_validator("initial_note", "next_step", "job_url", "location")
+    @classmethod
+    def _optional_text(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        return value.strip() or None
+
+    @model_validator(mode="after")
+    def _salary_order(self):
+        if self.salary_min is not None and self.salary_max is not None and self.salary_max < self.salary_min:
+            raise ValueError("salary_max must be >= salary_min")
+        if self.currency is None and (self.salary_min is not None or self.salary_max is not None):
+            self.currency = "BDT"
+        return self
+
+
+class PossibleDuplicateOut(BaseModel):
+    job_id: int
+    application_id: int | None = None
+    title: str
+    company_name: str | None = None
+    source_url: str | None = None
+    stage: str | None = None
+    match_reason: str
+
+
+class QuickAddOut(BaseModel):
+    company_id: int
+    company_name: str
+    job_id: int
+    application_id: int
+    note_id: int | None = None
+    stage: ApplicationStatus
+    applied_date: date | None = None
+    possible_duplicates: list[PossibleDuplicateOut] = Field(default_factory=list)
+    idempotent_replay: bool = False
+
+
+class ApplicationEventOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    id: int
+    application_id: int
+    event_type: str
+    from_stage: str | None
+    to_stage: str | None
+    summary: str
+    occurred_at: datetime

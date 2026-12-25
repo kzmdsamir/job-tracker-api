@@ -1,4 +1,4 @@
-"""Read-only HTTP client for the Job Tracker API.
+"""HTTP client for the Job Tracker API.
 
 The MCP process has no database access. It calls the deployed FastAPI REST
 API with a scoped personal access token supplied through the environment.
@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import asyncio
 import os
+import uuid
 from datetime import date, datetime, timedelta
 from typing import Any
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
@@ -174,6 +175,112 @@ class JobTrackerClient:
             await asyncio.sleep(0.5 * (2**attempt))
         raise TrackerError("Job Tracker API is unavailable") from last_error
 
+
+    async def _write(self, method: str, path: str, payload: dict[str, Any],
+                     *, idempotency_key: str | None = None) -> dict[str, Any]:
+        """One write attempt; retry only with the exact same idempotency key.
+
+        Timeout/gateway uncertainty returns status=uncertain instead of
+        claiming success or blindly re-creating a record.
+        """
+        headers = {"Authorization": f"Bearer {self._pat}"}
+        if idempotency_key:
+            headers["Idempotency-Key"] = idempotency_key
+        attempts = 2 if idempotency_key else 1
+        for attempt in range(attempts):
+            try:
+                async with httpx.AsyncClient(base_url=self.api_url, timeout=self.timeout,
+                                             transport=self.transport, headers=headers) as client:
+                    response = await client.request(method, path, json=payload)
+            except (httpx.TimeoutException, httpx.HTTPError):
+                if attempt + 1 < attempts:
+                    await asyncio.sleep(0.5)
+                    continue
+                return {"status": "uncertain", "idempotency_key": idempotency_key,
+                        "message": "Write timed out without confirmation. Do not claim success or blindly re-create; verify current state first, and retry only with the exact same Idempotency-Key."}
+            if response.status_code in _RETRY_STATUSES:
+                if attempt + 1 < attempts:
+                    await asyncio.sleep(0.5)
+                    continue
+                return {"status": "uncertain", "idempotency_key": idempotency_key,
+                        "message": "Write outcome is uncertain (gateway error). Do not claim success or blindly re-create; verify current state first, and retry only with the exact same Idempotency-Key."}
+            if response.status_code >= 400:
+                detail = "Job Tracker API request failed"
+                try:
+                    data = response.json()
+                    if isinstance(data, dict) and data.get("detail"):
+                        detail = str(data["detail"])[:300]
+                except ValueError:
+                    pass
+                raise TrackerError(detail, response.status_code)
+            try:
+                data = response.json()
+            except ValueError as exc:
+                raise TrackerError("Job Tracker API returned invalid JSON") from exc
+            return data if isinstance(data, dict) else {"result": data}
+        return {"status": "uncertain", "idempotency_key": idempotency_key,
+                "message": "Write outcome is uncertain; verify before retrying."}
+
+    async def quick_add_application(self, role_title: str, company_name: str, stage: str = "saved",
+                                    location: str | None = None, work_mode: str | None = None,
+                                    tags: list[str] | None = None, salary_min: int | None = None,
+                                    salary_max: int | None = None, currency: str | None = None,
+                                    job_url: str | None = None, job_deadline: str | None = None,
+                                    applied_date: str | None = None, next_step: str | None = None,
+                                    follow_up_due_at: str | None = None, description: str | None = None,
+                                    initial_note: str | None = None,
+                                    idempotency_key: str | None = None) -> dict[str, Any]:
+        key = (idempotency_key or "").strip() or str(uuid.uuid4())
+        payload = {k: v for k, v in {
+            "role_title": role_title, "company_name": company_name, "stage": stage,
+            "location": location, "work_mode": work_mode, "tags": tags or [],
+            "salary_min": salary_min, "salary_max": salary_max, "currency": currency,
+            "job_url": job_url, "job_deadline": job_deadline, "applied_date": applied_date,
+            "next_step": next_step, "follow_up_due_at": follow_up_due_at,
+            "description": description, "initial_note": initial_note,
+        }.items() if v is not None}
+        result = await self._write("POST", "/jobs/quick-add", payload, idempotency_key=key)
+        result.setdefault("idempotency_key", key)
+        if result.get("status") != "uncertain":
+            result["status"] = "created"
+        return result
+
+    async def move_application_stage(self, application_id: int, new_stage: str,
+                                     applied_date: str | None = None, next_step: str | None = None,
+                                     reason: str | None = None) -> dict[str, Any]:
+        payload = {k: v for k, v in {"status": new_stage, "applied_at": applied_date,
+                   "next_step": next_step, "reason": reason}.items() if v is not None}
+        result = await self._write("PATCH", f"/applications/{int(application_id)}", payload)
+        return result if result.get("status") == "uncertain" else _application(result)
+
+    async def update_job_details(self, job_id: int, title: str | None = None,
+                                 location: str | None = None, work_mode: str | None = None,
+                                 tags: list[str] | None = None, salary_min: int | None = None,
+                                 salary_max: int | None = None, currency: str | None = None,
+                                 job_url: str | None = None, job_deadline: str | None = None,
+                                 description: str | None = None) -> dict[str, Any]:
+        payload = {k: v for k, v in {"title": title, "location": location, "work_mode": work_mode,
+                   "tags": tags, "salary_min": salary_min, "salary_max": salary_max,
+                   "currency": currency, "source_url": job_url, "deadline": job_deadline,
+                   "description": description}.items() if v is not None}
+        result = await self._write("PATCH", f"/jobs/{int(job_id)}", payload)
+        return result if result.get("status") == "uncertain" else _job(result, include_description=True)
+
+    async def set_follow_up(self, application_id: int, next_step: str,
+                            follow_up_due_at: str | None = None) -> dict[str, Any]:
+        payload = {"next_step": next_step}
+        if follow_up_due_at is not None:
+            payload["follow_up_due_at"] = follow_up_due_at
+        result = await self._write("PATCH", f"/applications/{int(application_id)}", payload)
+        return result if result.get("status") == "uncertain" else _application(result)
+
+    async def add_application_note(self, application_id: int, content: str) -> dict[str, Any]:
+        result = await self._write("POST", f"/applications/{int(application_id)}/notes", {"body": content})
+        if result.get("status") == "uncertain":
+            return result
+        return {"id": result.get("id"), "application_id": result.get("application_id"),
+                "body": _clean_text(result.get("body"), 2000), "created_at": result.get("created_at")}
+
     async def get_tracker_identity(self) -> dict[str, Any]:
         data = await self._get("/auth/me")
         return {
@@ -277,8 +384,25 @@ class JobTrackerClient:
             for note in notes_page.get("items", [])
             if isinstance(note, dict)
         ]
+        try:
+            events_page = await self._get(
+                f"/applications/{int(application_id)}/events", {"skip": 0, "limit": 10}
+            )
+            events = [
+                {"id": e.get("id"), "event_type": e.get("event_type"),
+                 "from_stage": e.get("from_stage"), "to_stage": e.get("to_stage"),
+                 "summary": _clean_text(e.get("summary")), "occurred_at": e.get("occurred_at")}
+                for e in events_page.get("items", []) if isinstance(e, dict)
+            ]
+            events_total = events_page.get("total", len(events))
+        except TrackerError as exc:
+            if exc.status_code != 404:
+                raise
+            events, events_total = [], 0
         return {
             **_application(application, include_description=True),
+            "events": events,
+            "events_total": events_total,
             "notes": notes,
             "notes_total": notes_page.get("total", len(notes)),
             "notes_truncated": int(notes_page.get("total", len(notes))) > len(notes),
