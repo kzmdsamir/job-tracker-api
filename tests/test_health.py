@@ -37,3 +37,10 @@ def test_cors_allows_local_frontend_and_vercel():
         )
         assert response.status_code == 200
         assert response.headers["access-control-allow-origin"] == origin
+
+def test_access_token_lifetime_is_seven_days():
+    import jwt
+    from app.security import ACCESS_TOKEN_EXPIRE_MINUTES, JWT_SECRET, create_access_token
+    assert ACCESS_TOKEN_EXPIRE_MINUTES == 10080
+    payload = jwt.decode(create_access_token(1, "a@example.com"), JWT_SECRET, algorithms=["HS256"])
+    assert payload["exp"] - payload["iat"] == 7 * 24 * 3600

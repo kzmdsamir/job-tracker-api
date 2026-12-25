@@ -22,7 +22,8 @@ if not JWT_SECRET:
         "Set JWT_SECRET in production."
     )
 JWT_ALGORITHM = "HS256"
-ACCESS_TOKEN_EXPIRE_MINUTES = int(os.getenv("ACCESS_TOKEN_EXPIRE_MINUTES", "1440"))
+# 7 days by default: personal tracker, avoids daily re-login.
+ACCESS_TOKEN_EXPIRE_MINUTES = int(os.getenv("ACCESS_TOKEN_EXPIRE_MINUTES", "10080"))
 
 _PBKDF2_ITERATIONS = 600_000
 

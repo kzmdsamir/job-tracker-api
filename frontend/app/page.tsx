@@ -1,6 +1,6 @@
 "use client";
 import { FormEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Application, Company, Job, Page, STATUSES, Stats, Status, User, api } from "../lib/api";
+import { Application, Company, Job, Page, STATUSES, Stats, Status, User, api, ApiError, SESSION_EXPIRED_EVENT } from "../lib/api";
 import {
   JobExtras, NEXT_STAGE, STAGE_LABEL, deadlineInfo, fmtDate, fmtSalary, hashHue,
   companyInitials, inferWorkMode, loadExtras, relDays, saveExtras, todayISO,
@@ -73,6 +73,17 @@ export default function Home() {
     setBooted(true);
   }, []);
 
+  useEffect(() => {
+    const onExpired = () => {
+      localStorage.removeItem("job_tracker_token");
+      setToken(null); setUser(null); setStats(null); setJobs([]); setApplications([]); setCompanies([]);
+      setDrawerOpen(false); setConfirm(null); setMode("login");
+      setError("Session expired. Your data is safe — please log in again.");
+    };
+    window.addEventListener(SESSION_EXPIRED_EVENT, onExpired);
+    return () => window.removeEventListener(SESSION_EXPIRED_EVENT, onExpired);
+  }, []);
+
   const load = useCallback(async (activeToken = token) => {
     if (!activeToken) return;
     setLoading(true);
@@ -87,7 +98,7 @@ export default function Home() {
       setUser(me); setStats(s); setCompanies(c.items); setJobs(j.items); setApplications(a.items);
     } catch (e) {
       const msg = e instanceof Error ? e.message : "Could not load dashboard";
-      if (/401|credential/i.test(msg)) { localStorage.removeItem("job_tracker_token"); setToken(null); }
+      if (e instanceof ApiError && e.status === 401) { /* session-expired listener clears token + redirects to login */ }
       else toast(msg, "error");
     } finally { setLoading(false); }
   }, [token, toast]);

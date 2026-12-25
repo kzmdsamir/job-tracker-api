@@ -8,6 +8,12 @@ export interface Application { id:number; job_id:number; status:Status; applied_
 export interface Stats { total_jobs:number; total_companies:number; total_applications:number; by_status:Record<string,number>; upcoming_deadlines_7d:number }
 export interface Page<T> { items:T[]; total:number; skip:number; limit:number }
 
+export class ApiError extends Error {
+  status: number;
+  constructor(message: string, status: number) { super(message); this.name = "ApiError"; this.status = status; }
+}
+export const SESSION_EXPIRED_EVENT = "job-tracker:session-expired";
+
 export async function api<T>(path:string, token?:string|null, options:RequestInit={}):Promise<T> {
   const res = await fetch(`${API_URL}${path}`, {
     ...options,
@@ -16,7 +22,10 @@ export async function api<T>(path:string, token?:string|null, options:RequestIni
   if (!res.ok) {
     let msg = `Request failed (${res.status})`;
     try { const data = await res.json(); msg = typeof data.detail === "string" ? data.detail : JSON.stringify(data.detail || data); } catch {}
-    throw new Error(msg);
+    if (res.status === 401 && token && typeof window !== "undefined") {
+      window.dispatchEvent(new Event(SESSION_EXPIRED_EVENT));
+    }
+    throw new ApiError(msg, res.status);
   }
   if (res.status === 204) return undefined as T;
   return res.json() as Promise<T>;
