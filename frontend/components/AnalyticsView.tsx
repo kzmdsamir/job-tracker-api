@@ -98,8 +98,9 @@ export default function AnalyticsView({
 
   return (
     <>
-      <div className="toolbarWrap">
-        <div className="toggle" role="group" aria-label="Analytics window">
+      <div className="pageHead analyticsHead">
+        <div><h1>Analytics</h1><p className="sub">Event-backed, from your own pipeline. Exact ratios, no invented metrics.</p></div>
+        <div className="toggle analyticsWindow" role="group" aria-label="Analytics window">
           {WINDOWS.map((w) => (
             <button key={w.value} type="button"
               className={windowDays === w.value ? "active" : ""}

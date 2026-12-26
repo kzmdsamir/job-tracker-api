@@ -58,7 +58,7 @@ export default function JobCard({ app, actions, dragging, onDragStart, onDragEnd
       {(job?.location || workMode || salary || tech.length > 0) && (
         <div className="chipRow cardMeta">
           {job?.location && <span className="chip chipLoc" title={job.location}><Icon d={icons.pin} size={11} />{job.location}</span>}
-          {workMode && workMode.toLowerCase() !== (job?.location || "").toLowerCase() && <span className="chip">{workMode}</span>}
+          {workMode && workMode.toLowerCase() !== (job?.location || "").toLowerCase() && <span className="chip chipMode">{workMode}</span>}
           {tech.slice(0, 3).map((t, i) => <span className={`chip tech chipTech${i}`} key={t} title={t}>{t}</span>)}
           {tech.length > 3 && <span className="chip tech chipMoreMobile" title={tech.join(", ")}>+{tech.length - 3}</span>}
           {tech.length > 2 && <span className="chip tech chipMoreDesktop" title={tech.join(", ")}>+{tech.length - 2}</span>}

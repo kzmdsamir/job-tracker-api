@@ -57,4 +57,13 @@ assert.ok(css.includes("@media (min-width:768px)") && css.includes(".jobCard{min
 assert.ok(css.includes(".jobCard .nextText{display:-webkit-box;-webkit-line-clamp:2"));
 assert.ok(css.includes(".cardFoot{margin-top:auto"));
 assert.ok(css.includes(".settingsNav button.active{color:var(--accent);border-bottom-color:var(--accent)}"));
+// ui-ux corrective pass (issue #17)
+assert.ok(css.includes(".column{width:312px;flex:0 0 312px"), "desktop columns 312px");
+assert.ok(css.includes(".cardMeta .chipLoc,.cardMeta .chipMode{background:transparent"), "location/mode de-cluttered");
+assert.ok(page.includes('aria-pressed={showArchived}') && !page.includes('type="checkbox" checked={showArchived}'), "archive pill toggle, no checkbox");
+assert.ok(page.includes('"pipeline", "jobs", "companies", "applications", "settings"'), "mobile nav incl Companies");
+assert.ok(css.includes("grid-template-columns:repeat(5,minmax(0,1fr))"), "5-item bottom nav");
+const analytics=readFileSync(new URL("../components/AnalyticsView.tsx",import.meta.url),"utf8");
+assert.ok(analytics.includes("pageHead analyticsHead") && analytics.includes("analyticsWindow"), "period selector in header");
+assert.ok(!page.includes("<h1>Analytics</h1>"), "single analytics heading");
 console.log("mcpConfig tests passed");
