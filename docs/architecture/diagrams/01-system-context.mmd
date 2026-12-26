@@ -1,0 +1,35 @@
+%% 01-system-context.mmd — verified current architecture only (v0.12.0)
+%% Hosting labels reflect config defaults in app/config.py; live state unverified.
+flowchart LR
+    User["Human user (browser)"]
+    LocalAI["Local AI host"]
+    RemoteAI["Remote AI host"]
+
+    subgraph Vercel["Vercel (frontend, configured but unverified)"]
+        FE["Next.js frontend (frontend/app/page.tsx)"]
+    end
+
+    subgraph Local["User machine"]
+        Stdio["Local MCP server, stdio (mcp_server/server.py)"]
+    end
+
+    subgraph Render["Render (backend, configured but unverified)"]
+        API["FastAPI REST API (app/main.py, app/routes.py)"]
+        OAuth["OAuth 2.1 Authorization Server (app/oauth.py)"]
+        RemoteMCP["Remote MCP, Streamable HTTP /mcp (app/mcp_remote.py)"]
+    end
+
+    subgraph Supabase["Supabase (database, configured but unverified)"]
+        DB[("PostgreSQL (app/models.py, 15 tables)")]
+    end
+
+    User -->|"HTTPS, JWT in localStorage"| FE
+    FE -->|"REST + Bearer JWT (NEXT_PUBLIC_API_URL)"| API
+    FE -->|"OAuth consent UI"| OAuth
+    LocalAI -->|"stdio transport"| Stdio
+    Stdio -->|"httpx REST + scoped PAT (env JOB_TRACKER_PAT)"| API
+    RemoteAI -->|"OAuth 2.1 Authorization Code + PKCE S256"| OAuth
+    RemoteAI -->|"Streamable HTTP + OAuth access token"| RemoteMCP
+    API --> DB
+    OAuth --> DB
+    RemoteMCP -->|"shared service layer (app/services/)"| DB

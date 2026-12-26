@@ -1,0 +1,35 @@
+%% 12-deployment-infrastructure.mmd — grounded in repo config files only
+%% No render.yaml / vercel.json / CI workflows exist in repo: hosted settings unverified.
+flowchart TB
+    subgraph Dev["Developer / user machine"]
+        Repo["Git repo job-tracker-api (no CI in repo)"]
+        Stdio["Local MCP stdio (mcp_server/, env JOB_TRACKER_PAT)"]
+        subgraph Compose["Docker Compose local stack (docker-compose.yml)"]
+            LocalApp["FastAPI container (Dockerfile, python:3.12-slim, port 8000)"]
+            LocalDB[("PostgreSQL 16-alpine, schema.sql first init")]
+            LocalApp --> LocalDB
+        end
+    end
+
+    subgraph Vercel["Vercel (configured but unverified, no vercel.json)"]
+        FE["Next.js 15.5.9 frontend (frontend/, NEXT_PUBLIC_API_URL)"]
+    end
+
+    subgraph Render["Render (configured but unverified, no render.yaml)"]
+        API["FastAPI 0.12.0 backend: REST + OAuth + /mcp (app/main.py)"]
+        Health["Health endpoints /health and /health/db"]
+        API --- Health
+    end
+
+    subgraph Supabase["Supabase (configured but unverified)"]
+        PG[("PostgreSQL, sslmode=require (app/database.py)")]
+    end
+
+    Browser["Browser"] --> FE
+    FE -->|"REST + Bearer JWT"| API
+    Stdio -->|"httpx REST + PAT"| API
+    RemoteAI["Remote AI host"] -->|"OAuth 2.1 + Streamable HTTP /mcp"| API
+    API -->|"DATABASE_URL (redacted)"| PG
+    Repo -.->|"manual deploy, claimed in docs/reports/"| FE
+    Repo -.->|"manual deploy + manual SQL migrations"| API
+    Repo -.->|"migrations/*.sql applied manually"| PG

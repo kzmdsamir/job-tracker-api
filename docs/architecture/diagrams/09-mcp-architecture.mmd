@@ -1,0 +1,39 @@
+flowchart LR
+    subgraph LOCAL["Local stdio path (mcp_server/)"]
+        LH["Local AI host"] -->|"stdio transport"| LS["MCPServer job-tracker (mcp_server/server.py)"]
+        LS --> LC["JobTrackerClient (mcp_server/client.py, httpx)"]
+        LC -->|"REST + Bearer PAT from JOB_TRACKER_PAT env"| REST["FastAPI REST routes (app/routes.py)"]
+        REST --> DEPS["get_auth_context: PAT hash, scope, rate limit (app/deps.py)"]
+    end
+
+    subgraph REMOTE["Remote Streamable HTTP path (app/mcp_remote.py)"]
+        RH["Remote AI host (OAuth client)"] -->|"POST /mcp + Bearer OAuth token"| GUARD["McpWriteScopeGuard (403 for read-token writes, serves resources/read)"]
+        GUARD --> SDK["MCP SDK bearer middleware + OAuthTokenVerifier"]
+        SDK --> HANDLERS["Tool, resource, prompt handlers (per-request principal re-verified)"]
+    end
+
+    subgraph AS["OAuth Authorization Server (app/oauth.py, same FastAPI app)"]
+        DISC["Discovery: /.well-known/oauth-protected-resource and oauth-authorization-server"]
+        REG["POST /oauth/register"]
+        AUTHZ["GET /oauth/authorize + consent approve or deny"]
+        TOK["POST /oauth/token and /oauth/revoke"]
+    end
+
+    FE["Next.js frontend (consent page, Settings)"] -->|"web JWT from localStorage"| AUTHZ
+    RH -.->|"register, authorize, token"| AS
+    DISC -.-> RH
+
+    DEPS --> SVC["Shared service layer (app/services/tracker_service.py)"]
+    HANDLERS --> SVC
+    HANDLERS --> AN["Analytics service (app/services/analytics_service.py)"]
+    HANDLERS --> PT["Prompt templates (app/services/prompt_templates.py)"]
+    REST --> AN
+
+    SVC --> DB[("PostgreSQL (Supabase): users, companies, jobs, applications, notes")]
+    AN --> DB
+    SVC --> AUDIT[("application_events, audit_logs, idempotency_keys")]
+    AS --> OAUTHDB[("oauth_clients, oauth_grants, codes, access and refresh tokens")]
+    DEPS --> PATDB[("api_tokens (hashed PATs)")]
+
+    LS -.->|"12 tools, 3 resources, 3 prompts; no delete tool"| LC
+    HANDLERS -.->|"same 12 tools, 3 resources, 3 prompts; no delete tool"| SVC

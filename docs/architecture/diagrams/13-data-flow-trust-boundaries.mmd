@@ -1,0 +1,64 @@
+flowchart TD
+    subgraph UNTRUSTED["Untrusted zone"]
+        JOBTEXT["External job text: descriptions, titles, company names, URLs (may contain prompt injection)"]
+        ATTACKER["Unauthenticated internet client"]
+        REGCLIENT["Self-registered OAuth client (arbitrary client_name)"]
+    end
+
+    subgraph BROWSER["Browser zone (frontend origin)"]
+        FE["Next.js frontend (Vercel)"]
+        LS["localStorage: web JWT (7-day, full scope)"]
+        CONSENT["OAuth consent page (scopes, redirect URI shown)"]
+        FE --- LS
+        FE --- CONSENT
+    end
+
+    subgraph LOCALZONE["User device zone"]
+        HOST1["Local AI host + stdio MCP process"]
+        PATENV["JOB_TRACKER_PAT env (scoped, revocable, non-expiring by default)"]
+        HOST1 --- PATENV
+    end
+
+    subgraph REMOTEHOST["Remote AI host zone"]
+        HOST2["Remote AI host (OAuth client, holds refresh token)"]
+    end
+
+    subgraph BACKEND["Backend trust zone (FastAPI on Render)"]
+        ORIGIN["Origin guard + CORS exact allowlist"]
+        REST["REST routes + get_auth_context (JWT or PAT)"]
+        AS["OAuth Authorization Server (register, authorize, token, revoke)"]
+        RS["MCP Resource Server /mcp (OAuth only, PAT and web JWT rejected)"]
+        SVC["Shared service layer (ownership scoping, scope re-check, audit)"]
+        ORIGIN --> REST
+        ORIGIN --> AS
+        ORIGIN --> RS
+        REST --> SVC
+        RS --> SVC
+    end
+
+    subgraph DATA["Data zone (PostgreSQL / Supabase)"]
+        BIZ[("Business data: companies, jobs, applications, notes, events")]
+        CREDS[("Credential hashes: passwords, PATs, OAuth codes, refresh tokens, client secrets")]
+        AUDIT[("audit_logs, idempotency_keys")]
+        SVC --> BIZ
+        SVC --> AUDIT
+        AS --> CREDS
+        REST --> CREDS
+    end
+
+    JOBTEXT -->|"user or agent saves text; returned later as untrusted data"| FE
+    JOBTEXT -->|"quick_add description, notes, next_step"| HOST1
+    JOBTEXT -->|"quick_add description, notes, next_step"| HOST2
+    BIZ -.->|"tool, resource, prompt payloads with untrusted_text markers"| HOST1
+    BIZ -.->|"tool, resource, prompt payloads with untrusted_text markers"| HOST2
+
+    FE -->|"HTTPS Bearer web JWT"| ORIGIN
+    HOST1 -->|"HTTPS Bearer PAT to REST (no DB access)"| ORIGIN
+    HOST2 -->|"HTTPS Bearer OAuth access token to /mcp"| ORIGIN
+    REGCLIENT -->|"dynamic registration, authorize redirect"| AS
+    CONSENT -->|"approve or deny with web JWT"| AS
+    ATTACKER -.->|"blocked: 401 or 403, rate-limited auth paths, Origin guard"| ORIGIN
+
+    SVC -.->|"user-isolation boundary: every query scoped by principal user_id, foreign IDs 404"| BIZ
+    CREDS -.->|"GAP: no RLS in repo; DATABASE_URL holder bypasses all app controls"| BIZ
+    LS -.->|"GAP: XSS in frontend origin exfiltrates full-scope JWT; no CSP in repo"| ATTACKER

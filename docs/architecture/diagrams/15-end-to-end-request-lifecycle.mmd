@@ -1,0 +1,71 @@
+%% 15 - End-to-end request lifecycle (verified)
+%% Frontend request vs MCP request. Local stdio MCP reaches the same
+%% service layer through REST; remote MCP calls it in-process.
+sequenceDiagram
+    autonumber
+    participant U as "User in browser"
+    participant FE as "Next.js Home + lib/api.ts"
+    participant MW as "FastAPI middleware (app/main.py)"
+    participant DEP as "Auth dependency (app/deps.py)"
+    participant RT as "REST route (app/routes.py)"
+    participant SVC as "tracker_service / analytics_service"
+    participant DB as "PostgreSQL via SQLAlchemy session"
+    participant LH as "Local AI host (stdio MCP)"
+    participant LC as "mcp_server client (httpx + PAT)"
+    participant RH as "Remote AI host (Streamable HTTP /mcp)"
+    participant RM as "app/mcp_remote.py handlers"
+
+    rect rgb(235, 245, 255)
+        Note over U,DB: "A. Normal frontend request, example PATCH stage move"
+        U->>FE: "drag card to new column"
+        FE->>FE: "optimistic state update (page.tsx:226)"
+        FE->>MW: "PATCH /applications/id, Bearer JWT from localStorage"
+        MW->>MW: "CORS allowlist, auth rate limit, strict Origin guard on auth/mcp paths"
+        MW->>DEP: "resolve AuthContext"
+        DEP->>DB: "load user by JWT subject"
+        DEP-->>RT: "user + scopes tracker:read and tracker:write"
+        RT->>RT: "Pydantic ApplicationPatch validation"
+        RT->>SVC: "patch_application_rest with Actor web_jwt"
+        SVC->>SVC: "require tracker:write, ownership check (404 if not owner)"
+        SVC->>DB: "row lock on PostgreSQL, update, stage_changed event, audit row, COMMIT"
+        DB-->>SVC: "updated application"
+        SVC-->>RT: "Application ORM row"
+        RT-->>FE: "200 ApplicationOut JSON"
+        FE->>FE: "merge response, toast, refresh /stats"
+        alt "401 response"
+            FE->>FE: "dispatch session-expired, clear token and data, show login"
+        else "other error"
+            FE->>FE: "roll back optimistic state, error toast"
+        end
+    end
+
+    rect rgb(240, 255, 240)
+        Note over LH,DB: "B1. Local MCP request (stdio, PAT, via REST - no direct DB access)"
+        LH->>LC: "tool call over stdio, example quick_add_application"
+        LC->>MW: "HTTPS POST /jobs/quick-add, Bearer PAT, Idempotency-Key"
+        MW->>DEP: "PAT lookup by prefix, constant-time hash compare"
+        DEP->>DEP: "revoked/expired check, method-based scope check, per-token rate limit"
+        DEP->>DB: "update last_used_at, COMMIT"
+        DEP-->>RT: "user + PAT scopes, actor mcp_pat"
+        RT->>SVC: "same service function as web path"
+        SVC->>DB: "atomic transaction, event + audit + idempotency rows"
+        DB-->>LC: "201 JSON result"
+        LC-->>LH: "structured tool result"
+        Note over LC: "write timeout returns uncertain outcome; retry only with same Idempotency-Key"
+    end
+
+    rect rgb(255, 248, 235)
+        Note over RH,DB: "B2. Remote MCP request (Streamable HTTP, OAuth, in-process service)"
+        RH->>MW: "POST /mcp tools/call, Bearer OAuth access token, Origin checked"
+        MW->>RM: "write-scope guard inspects tool name"
+        alt "read-scoped token calling a write tool"
+            RM->>DB: "audit row outcome rejected"
+            RM-->>RH: "403"
+        else "scope ok"
+            RM->>RM: "verify token audience/resource, resolve principal per request"
+            RM->>SVC: "service call with Actor mcp_oauth (no HTTP self-call)"
+            SVC->>DB: "ownership-scoped query or transaction"
+            DB-->>RM: "rows / committed result"
+            RM-->>RH: "structured tool result, untrusted text flagged"
+        end
+    end

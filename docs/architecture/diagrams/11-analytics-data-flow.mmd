@@ -1,0 +1,60 @@
+%% 11 - Analytics data flow (verified)
+%% app/services/analytics_service.py; no writes, no cache, in-Python maths.
+flowchart TB
+    subgraph Sources["Persisted rows (one user)"]
+        Apps[("applications<br/>status, applied_at, follow_up_due_at,<br/>next_step, archived_at")]
+        Jobs[("jobs<br/>deadline, work_mode, tags")]
+        Events[("application_events<br/>event_type, from_stage, to_stage, occurred_at")]
+        User[("users.timezone<br/>default Asia/Dhaka")]
+    end
+
+    Load["_load: all applications joined to job/company<br/>+ all events, grouped in Python<br/>analytics_service.py:59"]
+    Today["today in user timezone<br/>tracker_service.py:91"]
+    Active["active = archived_at is null<br/>archived_count = all-time archived"]
+    Cohort["cohort = active with cohort_date at least<br/>today minus (window_days - 1)<br/>cohort_date = applied_at else created date in tz"]
+    Reached["reached stages = current status<br/>+ event from/to stages<br/>+ applied if applied_at set"]
+    Responded["responded = reached screening/interview/<br/>offer/accepted/rejected<br/>or recruiter_replied event (no writer exists)"]
+
+    ByStage["by_stage + funnel<br/>CURRENT stage counts in cohort"]
+    Conv["conversions + response rate<br/>reached-cohort ratios with n/d,<br/>insufficient_data on zero denominator"]
+    Stale["stale: active + status applied only,<br/>last activity = max of cohort date and<br/>note_added/stage_changed/recruiter_replied,<br/>days at least stale_days, window-independent"]
+    Velocity["weekly velocity: 8 Monday weeks,<br/>active applied_at counts,<br/>window-independent"]
+    Median["median days to first response:<br/>earliest stage_changed into past-applied<br/>minus applied_at, cohort only"]
+    Breakdown["work-mode (4 fixed keys) + top-8 tags<br/>applied cohort, per-bucket response ratio"]
+
+    Overview["GET /analytics/overview<br/>MCP get_pipeline_analytics<br/>resource jobtracker://analytics/overview"]
+    Triage["GET /analytics/daily-triage<br/>deadlines 0-7d + follow-ups 0-3d + stale<br/>priority actions top 5 + markdown_digest"]
+    Deadlines["tracker_service.get_upcoming_deadlines<br/>employer jobs.deadline vs<br/>personal follow_up_due_at"]
+    Frontend["AnalyticsView.tsx<br/>KPI cards, current-stage funnel bars,<br/>conversion chips, velocity, stale list"]
+
+    Apps --> Load
+    Jobs --> Load
+    Events --> Load
+    User --> Today
+    Load --> Active
+    Active --> Cohort
+    Today --> Cohort
+    Cohort --> Reached
+    Events --> Reached
+    Reached --> Responded
+    Cohort --> ByStage
+    Reached --> Conv
+    Responded --> Conv
+    Active --> Stale
+    Events --> Stale
+    Today --> Stale
+    Active --> Velocity
+    Today --> Velocity
+    Cohort --> Median
+    Events --> Median
+    Cohort --> Breakdown
+    Responded --> Breakdown
+    ByStage --> Overview
+    Conv --> Overview
+    Stale --> Overview
+    Velocity --> Overview
+    Median --> Overview
+    Breakdown --> Overview
+    Deadlines --> Triage
+    Stale --> Triage
+    Overview --> Frontend

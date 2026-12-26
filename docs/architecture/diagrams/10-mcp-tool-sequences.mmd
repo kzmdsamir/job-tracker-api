@@ -1,0 +1,66 @@
+sequenceDiagram
+    actor User
+    participant Host as AI host
+    participant Local as Local stdio MCP (PAT)
+    participant Remote as Remote /mcp (OAuth)
+    participant API as FastAPI REST + deps
+    participant Svc as Shared service layer
+    participant DB as PostgreSQL
+
+    Note over Host,DB: Read tool example: search_applications (tracker:read)
+    Host->>Local: tools/call search_applications(query, stage, limit)
+    Local->>API: GET /applications (Bearer PAT)
+    API->>API: Verify PAT hash, scope, rate limit
+    API->>Svc: search_applications(user, filters)
+    Svc->>DB: Owner-scoped query (Job.user_id = principal)
+    DB-->>Svc: Rows (archived excluded by default)
+    Svc-->>API: Items, total, has_more
+    API-->>Local: JSON page
+    Local-->>Host: Cleaned items (strings truncated)
+
+    Host->>Remote: tools/call search_applications (Bearer OAuth token)
+    Remote->>Remote: Guard parse, SDK verify, handler re-verify, scope check
+    Remote->>Svc: search_applications_dict(user, filters)
+    Svc->>DB: Same owner-scoped query
+    DB-->>Host: Items via service dict (strings untruncated)
+
+    Note over Host,DB: Summary, deadlines, analytics, resources, prompts follow the read pattern
+    Host->>Remote: resources/read jobtracker://pipeline/summary
+    Remote->>Remote: Guard serves authenticated read (SDK handler fails closed)
+    Remote->>Svc: get_pipeline_summary(user)
+    Svc-->>Host: JSON contents
+
+    Note over Host,DB: Write tool example: quick_add_application (tracker:write, idempotent)
+    Host->>Local: tools/call quick_add_application(role, company, idempotency_key?)
+    Local->>API: POST /jobs/quick-add + Idempotency-Key (UUID if omitted)
+    API->>Svc: quick_add_application(user, payload, key, actor)
+    Svc->>DB: Check idempotency key (user, operation, key)
+    alt Same key and same payload hash
+        Svc-->>Host: Stored response, idempotent_replay true
+    else Same key, different payload
+        Svc-->>Host: 409 idempotency_key_reused_with_different_payload
+    else New key
+        Svc->>DB: One transaction: company reuse or create, job, application, note, event, audit, idempotency row
+        DB-->>Svc: Commit (rollback leaves no orphans)
+        Svc-->>Host: Created ids, possible_duplicates warnings, status created
+    end
+    opt Local timeout or gateway error
+        Local-->>Host: status uncertain, retry only with same Idempotency-Key
+    end
+
+    Note over Host,DB: Write tools: move_application_stage, set_follow_up, update_job_details, add_application_note, archive_application
+    Host->>Remote: tools/call move_application_stage(application_id, new_stage)
+    alt Read-only OAuth token
+        Remote->>DB: Record rejected audit row
+        Remote-->>Host: HTTP 403 insufficient_scope tracker:write
+    else Write scope
+        Remote->>Svc: move_application_stage(user, id, stage, actor)
+        Svc->>DB: Ownership check (404 if foreign), update, stage_changed event, audit
+        Svc-->>Host: Application dict
+    end
+
+    Note over User,Host: daily_triage prompt is read-only; host must get user approval before any write tool
+    Host->>Remote: prompts/get daily_triage
+    Remote->>Svc: get_daily_triage(user)
+    Svc-->>Host: Prompt text with untrusted-data warning and triage snapshot
+    Host->>User: Proposed actions (no mutation yet)

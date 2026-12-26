@@ -1,0 +1,73 @@
+flowchart TD
+    subgraph Clients["Clients"]
+        Web["Web frontend (browser)"]
+        LocalHost["Local AI host (stdio MCP)"]
+        RemoteHost["Remote AI host (Streamable HTTP MCP)"]
+        Scheduler["External scheduler (read PAT)"]
+    end
+
+    subgraph App["FastAPI app (app/main.py)"]
+        CORS["CORSMiddleware (exact-origin allowlist)"]
+        AuthLimit["AuthRateLimitMiddleware (in-memory, per IP+path)"]
+        OriginGuard["strict_origin_guard (403 on unlisted Origin)"]
+        subgraph Routers["REST routers (app/routes.py, app/oauth.py)"]
+            AuthR["/auth (register, login, me, tokens)"]
+            BizR["/companies, /jobs, /applications, /notes"]
+            StatsR["/stats, /analytics (overview, daily-triage)"]
+            OAuthR["/oauth/* and /.well-known/* (authorization server)"]
+            HealthR["/health, /health/db, /"]
+        end
+        McpMount["/mcp mount (McpWriteScopeGuard + SDK app)"]
+    end
+
+    subgraph AuthLayer["Auth dependencies (app/deps.py, app/security.py)"]
+        Deps["get_auth_context (JWT or PAT, method-based scope)"]
+        JwtOnly["get_jwt_user (token/client management)"]
+        Verifier["verify_mcp_access_token (audience + DB revocation)"]
+    end
+
+    subgraph Services["Service layer (app/services/)"]
+        Tracker["tracker_service (shared REST + remote MCP logic)"]
+        Analytics["analytics_service (funnel, stale, triage)"]
+        Prompts["prompt_templates (untrusted-text framing)"]
+    end
+
+    subgraph Data["Data layer"]
+        Schemas["Pydantic schemas (app/schemas.py)"]
+        Models["SQLAlchemy models, 15 tables (app/models.py)"]
+        Sessions["Sync sessions (app/database.py)"]
+        PG[("PostgreSQL (users, business, tokens, OAuth, events, audit)")]
+    end
+
+    LocalMcp["mcp_server (stdio, httpx client, env PAT)"]
+
+    Web -->|"HTTPS + JWT"| CORS
+    Scheduler -->|"HTTPS + read PAT"| CORS
+    LocalHost -->|"stdio"| LocalMcp
+    LocalMcp -->|"HTTPS + PAT (REST only, no DB)"| CORS
+    RemoteHost -->|"HTTPS + OAuth bearer"| CORS
+    CORS --> AuthLimit
+    AuthLimit --> OriginGuard
+    OriginGuard --> Routers
+    OriginGuard --> McpMount
+    AuthR --> Deps
+    BizR --> Deps
+    StatsR --> Deps
+    OAuthR --> JwtOnly
+    McpMount --> Verifier
+    BizR -->|"quick-add, patch, archive, notes, list"| Tracker
+    BizR -->|"generic CRUD (direct ORM, no audit)"| Models
+    StatsR --> Tracker
+    StatsR --> Analytics
+    McpMount -->|"12 tools, 3 resources, 3 prompts"| Tracker
+    McpMount --> Analytics
+    McpMount --> Prompts
+    Analytics --> Tracker
+    Tracker --> Schemas
+    Tracker --> Models
+    Analytics --> Models
+    Deps --> Models
+    OAuthR --> Models
+    Verifier --> Models
+    Models --> Sessions
+    Sessions --> PG

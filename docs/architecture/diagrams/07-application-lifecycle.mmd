@@ -1,0 +1,54 @@
+%% 07 - Application lifecycle (verified)
+%% Backend enforces NO transition guard: _patch_application accepts any
+%% status to any status (app/services/tracker_service.py:665).
+%% Arrows show the intended pipeline; every other move is also accepted.
+%% Archive is orthogonal: archived_at flag, stage preserved.
+stateDiagram-v2
+    [*] --> saved: quick-add default stage (schemas.py:367)
+    [*] --> applied: quick-add / REST create / mark applied
+    [*] --> screening: quick-add direct entry
+    [*] --> interview: quick-add direct entry
+    [*] --> offer: quick-add direct entry
+    [*] --> rejected: quick-add / drawer direct entry
+
+    saved --> applied: moveStatus / move_application_stage
+    applied --> screening: stage_changed event
+    screening --> interview: stage_changed event
+    interview --> offer: stage_changed event
+    offer --> accepted: stage_changed event
+    applied --> rejected: stage_changed event
+    screening --> rejected: stage_changed event
+    interview --> rejected: stage_changed event
+    offer --> rejected: stage_changed event
+
+    note right of applied
+        Any-to-any moves are accepted,
+        including accepted to saved and
+        rejected to interview.
+        Entering applied defaults applied_at
+        to user-timezone today if null
+        (tracker_service.py:683).
+        Notes: note_added event.
+        Follow-up/next-step: follow_up_set event.
+    end note
+
+    state "Archived (archived_at set, stage preserved)" as archived
+    saved --> archived: archive_application
+    applied --> archived: archive_application
+    screening --> archived: archive_application
+    interview --> archived: archive_application
+    offer --> archived: archive_application
+    rejected --> archived: archive_application
+    accepted --> archived: archive_application
+    archived --> saved: unarchive returns to preserved stage
+    note left of archived
+        Unarchive restores the exact
+        pre-archive stage and clears
+        archive_reason (tracker_service.py:807).
+        Mutations while archived are not blocked.
+        Hard delete exists only in REST/web,
+        never in MCP tools.
+    end note
+
+    accepted --> [*]
+    rejected --> [*]

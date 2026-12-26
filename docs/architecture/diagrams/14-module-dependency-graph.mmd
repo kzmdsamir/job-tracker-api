@@ -1,0 +1,67 @@
+flowchart LR
+    subgraph Entry["Entry points"]
+        Main["app/main.py"]
+        LocalServer["mcp_server/server.py (stdio)"]
+    end
+
+    subgraph Http["HTTP layer"]
+        Routes["app/routes.py"]
+        OAuth["app/oauth.py"]
+        McpRemote["app/mcp_remote.py"]
+        RateLimit["app/ratelimit.py"]
+        Deps["app/deps.py"]
+    end
+
+    subgraph Domain["Domain layer"]
+        Tracker["app/services/tracker_service.py (hub)"]
+        Analytics["app/services/analytics_service.py"]
+        PromptTpl["app/services/prompt_templates.py"]
+    end
+
+    subgraph Foundation["Foundation"]
+        Models["app/models.py (hub, 15 tables)"]
+        Schemas["app/schemas.py"]
+        Security["app/security.py"]
+        Config["app/config.py"]
+        Database["app/database.py"]
+    end
+
+    LocalClient["mcp_server/client.py (httpx)"]
+    RestApi["REST API over HTTPS (no DB access)"]
+    PG[("PostgreSQL")]
+
+    Main --> Config
+    Main --> Database
+    Main --> McpRemote
+    Main --> OAuth
+    Main --> RateLimit
+    Main --> Routes
+    Routes --> Database
+    Routes --> Deps
+    Routes --> Models
+    Routes --> Schemas
+    Routes --> Tracker
+    Routes --> Analytics
+    Routes --> Security
+    OAuth --> Config
+    OAuth --> Database
+    OAuth --> Deps
+    OAuth --> Models
+    OAuth --> Security
+    McpRemote --> Config
+    McpRemote --> Database
+    McpRemote --> OAuth
+    McpRemote --> Analytics
+    McpRemote --> PromptTpl
+    McpRemote --> Tracker
+    Deps --> Database
+    Deps --> Models
+    Deps --> Security
+    Analytics --> Models
+    Analytics --> Tracker
+    Tracker --> Models
+    Tracker --> Schemas
+    Database --> PG
+    LocalServer --> LocalClient
+    LocalClient --> RestApi
+    RestApi -.->|"served by"| Main

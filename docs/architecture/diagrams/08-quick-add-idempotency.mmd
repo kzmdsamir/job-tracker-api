@@ -1,0 +1,59 @@
+%% 08 - Quick-add idempotency (verified)
+%% app/services/tracker_service.py:515 quick_add_application
+%% REST wrapper app/routes.py:365, remote MCP app/mcp_remote.py:207,
+%% local MCP via REST mcp_server/client.py:226.
+sequenceDiagram
+    autonumber
+    participant C as "Client (web JWT / PAT / OAuth MCP)"
+    participant R as "REST route or MCP tool wrapper"
+    participant S as "tracker_service.quick_add_application"
+    participant DB as "PostgreSQL (one transaction)"
+
+    C->>R: "POST /jobs/quick-add + Idempotency-Key header"
+    R->>S: "payload, key, Actor (user, actor_type, scopes)"
+    S->>S: "require tracker:write scope, else 403"
+    S->>S: "validate QuickAddIn, normalise tags/currency/text"
+    alt "agent actor (mcp_pat or mcp_oauth) and no key"
+        S-->>C: "400 Idempotency-Key required for agent writes"
+    end
+    S->>S: "canonical JSON (sort_keys) then SHA-256 payload_hash"
+    opt "key present"
+        S->>DB: "lookup idempotency_keys by (user_id, operation, key)"
+        alt "existing row, same payload_hash"
+            DB-->>S: "stored response_body and status_code"
+            S-->>C: "201 replay with idempotent_replay true, no new rows"
+        else "existing row, different payload_hash"
+            S-->>C: "409 idempotency_key_reused_with_different_payload"
+        end
+    end
+    rect rgb(235, 245, 255)
+        Note over S,DB: "Single transaction begins"
+        S->>DB: "scan latest 200 jobs for possible duplicates"
+        Note over S: "same URL, or same company + title ratio at least 0.82; warnings only, never a block, max 10"
+        S->>DB: "resolve company by normalised name and location, else name, else insert + flush"
+        S->>DB: "insert job + flush"
+        S->>S: "default applied_date to user-timezone today for applied..accepted"
+        S->>DB: "insert application + flush"
+        opt "initial_note present"
+            S->>DB: "insert note + flush (no note_added event)"
+        end
+        S->>DB: "insert application_events row (created, to_stage)"
+        S->>DB: "insert audit_logs row (quick_add_application, success)"
+        opt "key present"
+            S->>DB: "insert idempotency_keys row (hash, 201, response_body)"
+        end
+        S->>DB: "COMMIT"
+    end
+    S-->>C: "201 company/job/application/note ids, stage, possible_duplicates, idempotent_replay false"
+    alt "IntegrityError (concurrent same key or company unique)"
+        S->>DB: "ROLLBACK all rows from this attempt"
+        S->>DB: "re-lookup idempotency row"
+        alt "winner row found"
+            S-->>C: "replay winner response or 409 on hash mismatch"
+        else "no idempotency row"
+            S-->>C: "409 Quick-add conflicted with an existing record"
+        end
+    else "any other exception"
+        S->>DB: "ROLLBACK, zero orphaned rows"
+        S-->>C: "error propagates"
+    end

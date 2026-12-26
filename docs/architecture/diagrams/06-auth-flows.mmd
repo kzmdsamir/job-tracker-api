@@ -1,0 +1,49 @@
+flowchart TD
+    subgraph WEB["Web JWT login (app/routes.py, app/security.py, app/deps.py)"]
+        W1["POST /auth/register or /auth/login or /auth/token"] --> W2["PBKDF2-HMAC-SHA256 verify (600k iterations, per-user salt)"]
+        W2 --> W3["Issue HS256 JWT (sub, email, iat, exp; default 7 days)"]
+        W3 --> W4["Frontend stores JWT in localStorage; sends Bearer header"]
+        W4 --> W5["get_auth_context: verify signature, reject aud/token_use/client_id claims"]
+        W5 --> W6["Full tracker:read + tracker:write; may manage tokens and consent"]
+        W6 -.-> W7["GAP: no revocation, no logout endpoint, no MFA or reset"]
+    end
+
+    subgraph PAT["PAT create, use, revoke (local stdio MCP)"]
+        P1["JWT user: POST /auth/tokens (label, scopes, optional expiry)"] --> P2["Generate jt_pat_ + token_urlsafe(32); store SHA-256 hash + 12-char prefix only"]
+        P2 --> P3["Raw PAT shown once; operator puts it in JOB_TRACKER_PAT env"]
+        P3 --> P4["stdio MCP sends Bearer PAT to REST API (no DB access)"]
+        P4 --> P5["Prefix lookup, constant-time hash compare, expiry and revoked_at check"]
+        P5 --> P6["Method-based scope: GET needs tracker:read, writes need tracker:write"]
+        P6 --> P7["Per-token rate limit (default 120 per 60s, in-memory); last_used_at commit"]
+        P7 --> P8["DELETE /auth/tokens/{id} (JWT only, owner-scoped) revokes immediately"]
+        P6 -.-> P9["PAT blocked from /auth/tokens, /oauth/clients, authorize-requests (403)"]
+    end
+
+    subgraph OAUTH["Remote OAuth 2.1 Authorization Code + PKCE S256 (app/oauth.py)"]
+        O1["AI client: POST /oauth/register (dynamic, unauthenticated)"] --> O2["Validate redirect URIs (https or loopback http), scopes, grant types"]
+        O2 --> O3["GET /oauth/authorize (response_type=code, S256 challenge required, resource checked)"]
+        O3 --> O4["Pending request (15 min TTL) redirects to frontend consent page"]
+        O4 --> O5["User approves with web JWT (explicit consent, scopes and redirect URI shown)"]
+        O5 --> O6["Grant upserted; single-use code issued (hash stored, 10 min TTL)"]
+        O6 --> O7["POST /oauth/token (code, redirect_uri, code_verifier, client auth if confidential)"]
+        O7 --> O8["Verify PKCE S256, code unused and unexpired, client and redirect match"]
+        O8 --> O9["Issue audience-bound access JWT (default 30 min, DB jti row) + rotating refresh token"]
+        O9 --> O10["Refresh: rotate every use; reuse of revoked token revokes whole family"]
+        O10 --> O11["Revoke: /oauth/revoke (token possession) or DELETE /oauth/clients/{id} (JWT, owner)"]
+    end
+
+    subgraph RS["Access-token verification at /mcp (Resource Server)"]
+        R1["Bearer token on Streamable HTTP request"] --> R2["Reject jt_pat_ prefix and web JWTs (no iss/aud/client_id/token_use)"]
+        R2 --> R3["Verify HS256 signature, issuer, audience = MCP resource, required claims"]
+        R3 --> R4["DB check: jti row exists, not revoked or expired, sub/client/resource consistent"]
+        R4 --> R5["Grant check: live (user, client, resource) grant; scopes taken from DB row"]
+        R5 --> R6["Per-request principal; handler re-verifies header; scope gate per tool"]
+        R6 --> R7["Write tool without tracker:write: HTTP 403 + rejected audit row"]
+    end
+
+    subgraph GAPS["Known gaps (annotated, not invented flows)"]
+        G1["GAP: JWT_SECRET dev fallback if env unset (same secret signs web + OAuth)"]
+        G2["GAP: no rate limit on /mcp, JWT REST, or authorize endpoints"]
+        G3["GAP: refresh-family revocation leaves access tokens valid until expiry"]
+        G4["GAP: check-then-act races on consent, code exchange, refresh rotation"]
+    end

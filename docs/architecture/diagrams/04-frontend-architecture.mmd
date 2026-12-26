@@ -1,0 +1,60 @@
+%% 04 - Frontend architecture (verified from frontend/ source)
+%% One Next.js route for the app shell, one for OAuth consent.
+%% Views are hash-selected state inside Home, not App Router routes.
+flowchart TB
+    subgraph Browser["Browser"]
+        LS[("localStorage: job_tracker_token, jt_theme, jt_sidebar, job_tracker_extras_v1")]
+    end
+
+    subgraph Next["Next.js 15.5.9 / React 19.1.0 (frontend/package.json)"]
+        Layout["RootLayout - app/layout.tsx:11<br/>metadata, fonts, theme bootstrap script"]
+        subgraph RootRoute["Route / - app/page.tsx Home:33 (use client)"]
+            AuthGate["Auth gate: login/register form<br/>page.tsx:531"]
+            Shell["App shell: sidebar, mobile bar, bottom nav<br/>page.tsx:578"]
+            Views["Hash views: pipeline, jobs, companies,<br/>applications, analytics, settings<br/>page.tsx:22, goView:147"]
+            State["Hook state in Home: token, user, stats,<br/>companies, jobs, applications, filters,<br/>drawers, toasts, theme - page.tsx:34"]
+            Load["load() - 5 parallel GETs, limit=100<br/>page.tsx:99"]
+            Mutations["Mutation callbacks: saveJobForm (non-atomic),<br/>moveStatus (optimistic), duplicate, delete/undo,<br/>import/export, toggleArchive, syncLegacyExtras"]
+        end
+        Consent["Route /oauth/consent<br/>app/oauth/consent/page.tsx:6"]
+        subgraph Components["components/ (all use client)"]
+            Drawer["AddJobDrawer.tsx:20"]
+            Analytics["AnalyticsView.tsx:19"]
+            Settings["SettingsView.tsx:103<br/>PATs, OAuth clients, config snippets"]
+            Board["JobCard.tsx:16 + KanbanColumn.tsx:7<br/>drag and drop, status pill"]
+            Kpi["KpiStrip.tsx:5<br/>client-computed KPIs"]
+            Toolbar["PipelineToolbar.tsx:11<br/>debounced search, filters"]
+            UI["ui.tsx:7 primitives<br/>menus, pills, toasts, dialogs"]
+        end
+        subgraph Lib["lib/"]
+            Api["api.ts:40 api() fetch wrapper<br/>Bearer header, ApiError, 401 event"]
+            Utils["utils.ts: stage labels, dates,<br/>legacy extras shape"]
+            Extras["extrasSync.ts:48 plan + :121 execute<br/>server-wins legacy sync"]
+        end
+        CSS["app/globals.css (595 lines, no Tailwind)<br/>CSS variables, data-theme dark, breakpoints"]
+    end
+
+    API["FastAPI REST API<br/>(NEXT_PUBLIC_API_URL or fallback, lib/api.ts:1)"]
+
+    Layout --> RootRoute
+    Layout --> Consent
+    Layout --> CSS
+    AuthGate --> State
+    Shell --> Views
+    Views --> Components
+    State --> Load
+    State --> Mutations
+    Mutations --> Drawer
+    Load --> Api
+    Mutations --> Api
+    Analytics --> Api
+    Settings --> Api
+    Consent --> Api
+    Extras --> Api
+    Mutations --> Extras
+    Components --> Utils
+    Components --> UI
+    Api -->|"HTTPS JSON + Authorization Bearer"| API
+    Api -->|"401 dispatches session-expired event"| State
+    State <--> LS
+    Consent <--> LS

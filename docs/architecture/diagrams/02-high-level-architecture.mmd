@@ -1,0 +1,59 @@
+%% 02-high-level-architecture.mmd — layered architecture, real modules (v0.12.0)
+flowchart TB
+    subgraph Presentation["Presentation layer"]
+        FE["Next.js shell + views (frontend/app/page.tsx)"]
+        Comp["Components: AnalyticsView, SettingsView, AddJobDrawer, JobCard, KanbanColumn, KpiStrip, PipelineToolbar (frontend/components/)"]
+        ApiClient["API client (frontend/lib/api.ts)"]
+        Extras["Legacy extras sync (frontend/lib/extrasSync.ts)"]
+        FE --> Comp
+        FE --> ApiClient
+        FE --> Extras
+    end
+
+    subgraph MCPLayer["MCP layer"]
+        Stdio["Local stdio tools/resources/prompts (mcp_server/server.py)"]
+        HttpClient["httpx client, env PAT (mcp_server/client.py)"]
+        Remote["Remote Streamable HTTP /mcp (app/mcp_remote.py)"]
+        Stdio --> HttpClient
+    end
+
+    subgraph APILayer["API and auth layer"]
+        Main["App entry, origin guard, CORS, rate limit (app/main.py, app/ratelimit.py)"]
+        Routes["REST routers: auth, companies, jobs, applications, notes, stats, analytics (app/routes.py)"]
+        OAuth["OAuth 2.1 + well-known metadata (app/oauth.py)"]
+        Deps["Auth dependencies, PAT/JWT, scopes (app/deps.py, app/security.py)"]
+        Schemas["Pydantic schemas (app/schemas.py)"]
+        Config["Runtime config, env names only (app/config.py)"]
+        Main --> Routes
+        Main --> OAuth
+        Routes --> Deps
+        Routes --> Schemas
+    end
+
+    subgraph Service["Service layer"]
+        Tracker["Tracker service: pipeline, quick-add, archive (app/services/tracker_service.py)"]
+        Analytics["Analytics + daily triage (app/services/analytics_service.py)"]
+        Prompts["MCP prompt templates (app/services/prompt_templates.py)"]
+    end
+
+    subgraph Data["Data access layer"]
+        Models["SQLAlchemy models, 15 tables (app/models.py)"]
+        Database["Engine/session, URL normalisation (app/database.py)"]
+        Migrations["Hand-written SQL migrations (migrations/)"]
+    end
+
+    DB[("PostgreSQL")]
+
+    ApiClient -->|"REST + Bearer JWT"| Main
+    HttpClient -->|"REST + scoped PAT"| Main
+    Remote -->|"per-request OAuth principal"| Tracker
+    Remote --> Analytics
+    Remote --> Prompts
+    Routes --> Tracker
+    Routes --> Analytics
+    Tracker --> Models
+    Analytics --> Models
+    OAuth --> Models
+    Models --> Database
+    Database --> DB
+    Migrations -.->|"manual apply, no runner in repo"| DB
