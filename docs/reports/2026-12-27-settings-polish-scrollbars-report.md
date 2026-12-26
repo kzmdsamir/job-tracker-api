@@ -101,3 +101,12 @@ no schema change was needed:
   and deploy: Settings tabs, copy buttons, Account + Log out above the
   bottom nav, kanban scrollbar appearance on Windows.
 - Merge to `main` is a separate decision; this branch is not deployed.
+
+## Merge verification
+
+- Merged to `main` as `01d1500` (branch commit `b5c9e0f`).
+- CI green on `main`: run `51996772591` — backend + MCP tests and
+  frontend build passed (Node.js 20 deprecation warnings only).
+- Production frontend HTTP 200, backend health v0.13.0 after merge.
+- Issue #13 closed after CI verification; owner visual check remains
+  a manual follow-up.
