@@ -1028,7 +1028,7 @@ export default function Home() {
           </>
         )}
 
-        {view === "settings" && token && <SettingsView token={token} toast={toast} />}
+        {view === "settings" && token && <SettingsView token={token} user={user} toast={toast} onLogout={logout} />}
       </main>
 
       <nav className="bottomNav" aria-label="Primary">
