@@ -38,7 +38,6 @@ jobs:
       APP_BASE_URL: http://localhost:8000
       RESEND_API_KEY: ""
       EMAIL_FROM: Job Tracker <onboarding@resend.dev>
-      ACCESS_TOKEN_EXPIRE_MINUTES: "60"
       OAUTH_ISSUER: http://localhost:8000
       OAUTH_RESOURCE: http://localhost:8000/mcp
     steps:
