@@ -219,9 +219,11 @@ rejected on REST. Identity is derived per request from the verified
 token — no global user, no MCP session identity. `tracker:read` tokens
 get HTTP 403 plus a rejected audit entry on write tools.
 
-**Deploy order: run
+Production verified 2026-12-26: migration run, Render v0.11.0 +
+`/health/db` ok, live OAuth smoke passed (PKCE, 10 tools, read-scope
+403, refresh, revoke → 401). Deploy order for new environments: run
 `migrations/2026-12-26_phase4_oauth_remote_mcp.sql` in Supabase first,
-then redeploy Render v0.11.0 and the Vercel frontend.** Optional env:
+then redeploy Render and the Vercel frontend. Optional env:
 `PUBLIC_BASE_URL`, `FRONTEND_BASE_URL`, `MCP_RESOURCE_URL`,
 `OAUTH_ISSUER_URL`, `MCP_ALLOWED_ORIGINS`, `MCP_ALLOWED_HOSTS`,
 `OAUTH_ACCESS_TOKEN_MINUTES` (5–60, default 30),

@@ -58,13 +58,20 @@ Date: 2026-12-26 · Issue: #9 · Commit: `193fce0`
 - Local stdio MCP client: **8 passed** (unchanged).
 - Frontend: `npm run build` and `npm test` passed.
 
-## Production status
+## Production status — verified 2026-12-26
 
-- Frontend: deployed via GitHub → Vercel; `/oauth/consent` live.
-- Backend: **pending** — run
-  `migrations/2026-12-26_phase4_oauth_remote_mcp.sql` in Supabase
-  (project `job-tracker-api`), then manual Render deploy (auto-deploy
-  did not trigger for Phases 2–3), verify `/health` v0.11.0 +
-  `/health/db`, then live OAuth smoke: register client → consent →
-  token → `tools/list` (10) → identity/summary → read-scope write 403 →
-  revoke → 401. Issue #9 stays open until that smoke passes.
+- Migration `2026-12-26_phase4_oauth_remote_mcp.sql` run in Supabase;
+  backend deployed on Render: `/health` v0.11.0, `/health/db` ok.
+- Frontend live on Vercel; `/oauth/consent` HTTP 200.
+- Protected-resource + authorization-server metadata live with
+  `tracker:read` / `tracker:write` scopes and S256.
+- **Live OAuth smoke (throwaway account, counts only):** unauthenticated
+  `/mcp` 401 with `WWW-Authenticate` resource metadata; disallowed
+  Origin 403; dynamic client registration 201; authorize 302 to
+  consent; consent info 200; approve 200; wrong PKCE verifier 400;
+  token 200 (`tracker:read`); MCP initialize 200; `tools/list` exactly
+  10 tools, no delete; identity + pipeline summary 200; read-scope
+  write attempt 403; web JWT at `/mcp` 401; OAuth token on REST 401;
+  refresh rotation 200 and MCP still works; client revoke 204;
+  subsequent MCP call 401.
+- Issue #9 checklist ticked and closed after this smoke passed.
