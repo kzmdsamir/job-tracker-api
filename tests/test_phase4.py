@@ -325,5 +325,6 @@ def test_origin_guard_and_no_delete_tools(client):
     })
     assert listed.status_code == 200, listed.text
     names = {tool["name"] for tool in listed.json()["result"]["tools"]}
-    assert len(names) == 10
-    assert not any("delete" in name or "archive" in name for name in names)
+    # Phase 5 added get_pipeline_analytics + archive_application (12 total).
+    assert len(names) == 12
+    assert not any("delete" in name for name in names)

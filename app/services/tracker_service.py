@@ -206,7 +206,10 @@ def application_dict(application: Application, *, include_description: bool = Fa
         "application_id": application.id, "stage": application.status,
         "applied_date": _iso(application.applied_at),
         "follow_up_due_at": _iso(application.follow_up_due_at),
-        "next_step": application.next_step, "work_mode": job["work_mode"],
+        "next_step": application.next_step,
+        "archived_at": _iso(application.archived_at),
+        "archive_reason": application.archive_reason,
+        "work_mode": job["work_mode"],
         "tags": job["tags"], "currency": job["currency"],
         "job_deadline": job["job_deadline"], "job": job,
         "created_at": _iso(application.created_at),
@@ -232,29 +235,38 @@ def get_pipeline_summary(db: Session, user: User) -> dict[str, Any]:
     rows = db.execute(
         select(Application.status, func.count())
         .join(Job, Application.job_id == Job.id)
-        .where(Job.user_id == user.id)
+        .where(Job.user_id == user.id, Application.archived_at.is_(None))
         .group_by(Application.status)
     ).all()
+    archived_count = db.scalar(
+        select(func.count()).select_from(Application)
+        .join(Job, Application.job_id == Job.id)
+        .where(Job.user_id == user.id, Application.archived_at.is_not(None))
+    )
     by_status = {s: 0 for s in APPLICATION_STATUSES}
     for status_name, count in rows:
         by_status[status_name] = count
     today = today_for_user(user)
-    upcoming = db.scalar(
-        select(func.count()).select_from(Job).where(
-            Job.user_id == user.id, Job.deadline >= today,
-            Job.deadline <= today + timedelta(days=7),
+    def _deadline_count(where):
+        return db.scalar(
+            select(func.count()).select_from(Job)
+            .outerjoin(Application, Application.job_id == Job.id)
+            .where(
+                Job.user_id == user.id, where,
+                (Application.id.is_(None)) | (Application.archived_at.is_(None)),
+            )
         )
+
+    upcoming = _deadline_count(
+        (Job.deadline >= today) & (Job.deadline <= today + timedelta(days=7))
     )
-    overdue = db.scalar(
-        select(func.count()).select_from(Job).where(
-            Job.user_id == user.id, Job.deadline < today
-        )
-    )
+    overdue = _deadline_count(Job.deadline < today)
     follow_soon = db.scalar(
         select(func.count()).select_from(Application)
         .join(Job, Application.job_id == Job.id)
         .where(
             Job.user_id == user.id,
+            Application.archived_at.is_(None),
             Application.status.not_in(["rejected", "accepted"]),
             Application.follow_up_due_at >= today,
             Application.follow_up_due_at <= today + timedelta(days=7),
@@ -265,6 +277,7 @@ def get_pipeline_summary(db: Session, user: User) -> dict[str, Any]:
         .join(Job, Application.job_id == Job.id)
         .where(
             Job.user_id == user.id,
+            Application.archived_at.is_(None),
             Application.status.not_in(["rejected", "accepted"]),
             Application.follow_up_due_at < today,
         )
@@ -282,6 +295,8 @@ def get_pipeline_summary(db: Session, user: User) -> dict[str, Any]:
         "timezone": user.timezone or "Asia/Dhaka",
         "active_applications": total_applications - closed,
         "closed_applications": closed,
+        "archived_count": archived_count,
+        "total_applications_including_archived": total_applications + archived_count,
     }
 
 
@@ -291,7 +306,7 @@ def search_applications(
     company: str | None = None, work_mode: str | None = None,
     tag: str | None = None, follow_up_from: date | None = None,
     follow_up_to: date | None = None, sort: str | None = None,
-    limit: int = 20, offset: int = 0,
+    limit: int = 20, offset: int = 0, include_archived: bool = False,
 ) -> dict[str, Any]:
     """Return {'items': [Application ORM], 'total', 'limit', 'offset'}.
 
@@ -310,6 +325,8 @@ def search_applications(
         .join(Job, Application.job_id == Job.id)
         .where(Job.user_id == user.id)
     )
+    if not include_archived:
+        stmt = stmt.where(Application.archived_at.is_(None))
     if stage is not None:
         stmt = stmt.where(Application.status == stage)
     if query or company:
@@ -402,8 +419,12 @@ def get_upcoming_deadlines(
 
     def employer_rows(where):
         stmt = (
-            select(Job).options(joinedload(Job.company))
-            .where(Job.user_id == user.id, where)
+            select(Job).options(joinedload(Job.company), joinedload(Job.application))
+            .outerjoin(Application, Application.job_id == Job.id)
+            .where(
+                Job.user_id == user.id, where,
+                (Application.id.is_(None)) | (Application.archived_at.is_(None)),
+            )
             .order_by(Job.deadline.asc(), Job.id.asc())
         )
         total = db.scalar(select(func.count()).select_from(stmt.order_by(None).subquery()))
@@ -416,6 +437,7 @@ def get_upcoming_deadlines(
             .join(Job, Application.job_id == Job.id)
             .where(
                 Job.user_id == user.id,
+                Application.archived_at.is_(None),
                 Application.status.not_in(["rejected", "accepted"]),
                 where,
             )
@@ -440,6 +462,7 @@ def get_upcoming_deadlines(
         clean = job_dict(job)
         return {
             "type": "employer_deadline", "kind": kind, "job_id": clean["id"],
+            "application_id": job.application.id if job.application else None,
             "title": clean["title"], "company": clean["company"],
             "work_mode": clean["work_mode"], "tags": clean["tags"],
             "currency": clean["currency"], "job_deadline": clean["job_deadline"],
@@ -758,3 +781,41 @@ def add_application_note(
     db.commit()
     db.refresh(note)
     return note
+
+
+def archive_application(
+    db: Session, user: User, application_id: int,
+    actor: Actor, reason: str | None = None,
+) -> Application:
+    """Soft-archive only. Never hard-deletes; reversible via unarchive."""
+    _require_write(actor)
+    application = own_application(db, application_id, user)
+    clean_reason = (reason or "").strip()[:500] or None
+    if application.archived_at is None:
+        application.archived_at = datetime.now(timezone.utc)
+        application.archive_reason = clean_reason
+        record_event(
+            db, user, application.id, "archived",
+            "Application archived" + (f": {clean_reason}" if clean_reason else ""),
+            from_stage=application.status, to_stage=application.status,
+        )
+        record_audit(db, actor, "archive_application", "application", application.id)
+        db.commit()
+    return own_application(db, application_id, user)
+
+
+def unarchive_application(
+    db: Session, user: User, application_id: int, actor: Actor,
+) -> Application:
+    _require_write(actor)
+    application = own_application(db, application_id, user)
+    if application.archived_at is not None:
+        application.archived_at = None
+        application.archive_reason = None
+        record_event(
+            db, user, application.id, "unarchived", "Application unarchived",
+            from_stage=application.status, to_stage=application.status,
+        )
+        record_audit(db, actor, "unarchive_application", "application", application.id)
+        db.commit()
+    return own_application(db, application_id, user)

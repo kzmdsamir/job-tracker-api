@@ -91,6 +91,8 @@ def _application(
         "applied_date": value.get("applied_at"),
         "follow_up_due_at": value.get("follow_up_due_at"),
         "next_step": _clean_text(value.get("next_step")),
+        "archived_at": value.get("archived_at"),
+        "archive_reason": _clean_text(value.get("archive_reason"), 500),
         "work_mode": job["work_mode"],
         "tags": job["tags"],
         "currency": job["currency"],
@@ -339,6 +341,7 @@ class JobTrackerClient:
         tag: str | None = None,
         limit: int = DEFAULT_LIMIT,
         offset: int = 0,
+        include_archived: bool = False,
     ) -> dict[str, Any]:
         bounded_limit = _clamp_limit(limit)
         bounded_offset = max(0, int(offset))
@@ -352,6 +355,7 @@ class JobTrackerClient:
                 "tag": tag,
                 "skip": bounded_offset,
                 "limit": bounded_limit,
+                "include_archived": "true" if include_archived else None,
             },
         )
         items = [_application(item) for item in data.get("items", [])]
@@ -557,3 +561,30 @@ class JobTrackerClient:
                 "computed in the user's stored timezone."
             ),
         }
+
+
+    # ---------------------------------------------------------- Phase 5
+    async def get_pipeline_analytics(
+        self, window_days: int = 30, stale_days: int = 14
+    ) -> dict[str, Any]:
+        """Event-backed analytics from GET /analytics/overview."""
+        data = await self._get("/analytics/overview", {
+            "window_days": int(window_days), "stale_days": int(stale_days),
+        })
+        return data if isinstance(data, dict) else {"result": data}
+
+    async def get_daily_triage(self, stale_days: int = 14) -> dict[str, Any]:
+        data = await self._get("/analytics/daily-triage", {
+            "stale_days": int(stale_days),
+        })
+        return data if isinstance(data, dict) else {"result": data}
+
+    async def archive_application(
+        self, application_id: int, reason: str | None = None
+    ) -> dict[str, Any]:
+        """Soft-archive via REST; reversible, never a hard delete."""
+        result = await self._write(
+            "POST", f"/applications/{int(application_id)}/archive",
+            {"reason": reason} if reason else {},
+        )
+        return result if result.get("status") == "uncertain" else _application(result)

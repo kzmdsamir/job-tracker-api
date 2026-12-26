@@ -12,6 +12,7 @@ import JobCard from "../components/JobCard";
 import KanbanColumn from "../components/KanbanColumn";
 import AddJobDrawer, { EMPTY_JOB_FORM, JobFormState } from "../components/AddJobDrawer";
 import SettingsView from "../components/SettingsView";
+import AnalyticsView from "../components/AnalyticsView";
 import {
   LEGACY_EXTRAS_SYNCED_KEY, executeLegacyExtrasSync, hasLegacyExtras,
   planLegacyExtrasSync, toApiWorkMode, toDisplayWorkMode,
@@ -27,7 +28,7 @@ const NAV: { id: View; label: string; icon: string }[] = [
   { id: "analytics", label: "Analytics", icon: icons.chart },
   { id: "settings", label: "Settings", icon: icons.settings },
 ];
-const BOTTOM_NAV = NAV.filter((n) => n.id !== "analytics");
+const BOTTOM_NAV = NAV.filter((n) => ["pipeline", "jobs", "applications", "settings"].includes(n.id));
 
 export default function Home() {
   const [token, setToken] = useState<string | null>(null);
@@ -59,6 +60,7 @@ export default function Home() {
   const [companyQ, setCompanyQ] = useState("");
   const [appQ, setAppQ] = useState("");
   const [appStatus, setAppStatus] = useState("");
+  const [showArchived, setShowArchived] = useState(false);
   const [jobSort, setJobSort] = useState("newest");
   const [activeStage, setActiveStage] = useState<Status>("saved");
   const boardRef = useRef<HTMLDivElement>(null);
@@ -102,8 +104,8 @@ export default function Home() {
         api<User>("/auth/me", activeToken),
         api<Stats>("/stats", activeToken),
         api<Page<Company>>("/companies?limit=100", activeToken),
-        api<Page<Job>>("/jobs?limit=100", activeToken),
-        api<Page<Application>>("/applications?limit=100", activeToken),
+        api<Page<Job>>("/jobs?limit=100&include_archived=true", activeToken),
+        api<Page<Application>>("/applications?limit=100&include_archived=true", activeToken),
       ]);
       setUser(me); setStats(s); setCompanies(c.items); setJobs(j.items); setApplications(a.items);
     } catch (e) {
@@ -396,6 +398,18 @@ export default function Home() {
     });
   }
 
+  async function toggleArchive(app: Application) {
+    const archiving = !app.archived_at;
+    try {
+      await api(`/applications/${app.id}/${archiving ? "archive" : "unarchive"}`,
+        token, { method: "POST", body: JSON.stringify({}) });
+      toast(archiving ? "Archived. Find it with Show archived." : "Restored from archive.");
+      await load(token);
+    } catch (e) {
+      toast(e instanceof Error ? e.message : "Archive failed.", "error");
+    }
+  }
+
   async function saveCompany(e: FormEvent) {
     e.preventDefault();
     if (!companyDrawer) return;
@@ -487,9 +501,11 @@ export default function Home() {
     return true;
   }, [filters, legacyExtras, legacySynced]);
 
-  const filteredApps = useMemo(() => applications.filter((a) => matches(a.job, a.status)), [applications, matches]);
+  const filteredApps = useMemo(() => applications.filter((a) => !a.archived_at && matches(a.job, a.status)), [applications, matches]);
   const filteredJobs = useMemo(() => {
-    const list = jobs.filter((j) => matches(j, appByJob.get(j.id)?.status));
+    const list = jobs.filter((j) =>
+      (showArchived || !appByJob.get(j.id)?.archived_at) &&
+      matches(j, appByJob.get(j.id)?.status));
     const byDeadline = (a: Job, b: Job) => (a.deadline || "9999").localeCompare(b.deadline || "9999");
     if (jobSort === "deadline") return [...list].sort(byDeadline);
     if (jobSort === "title") return [...list].sort((a, b) => a.title.localeCompare(b.title));
@@ -497,7 +513,7 @@ export default function Home() {
     if (jobSort === "applied") return [...list].sort((a, b) => (appByJob.get(b.id)?.applied_at || "").localeCompare(appByJob.get(a.id)?.applied_at || ""));
     if (jobSort === "updated") return [...list].sort((a, b) => (appByJob.get(b.id)?.updated_at || b.created_at).localeCompare(appByJob.get(a.id)?.updated_at || a.created_at));
     return [...list].sort((a, b) => b.id - a.id);
-  }, [jobs, matches, appByJob, jobSort]);
+  }, [jobs, matches, appByJob, jobSort, showArchived]);
   const filteredCompanies = useMemo(() => {
     const q = companyQ.trim().toLowerCase();
     return q ? companies.filter((c) => `${c.name} ${c.location || ""}`.toLowerCase().includes(q)) : companies;
@@ -505,9 +521,10 @@ export default function Home() {
   const filteredApplications = useMemo(() => {
     const q = appQ.trim().toLowerCase();
     return applications.filter((a) =>
+      (showArchived || !a.archived_at) &&
       (!appStatus || a.status === appStatus) &&
       (!q || `${a.job?.title || ""} ${a.job?.company?.name || ""} ${a.job?.location || ""}`.toLowerCase().includes(q)));
-  }, [applications, appQ, appStatus]);
+  }, [applications, appQ, appStatus, showArchived]);
 
   if (!booted) return <main className="authShell"><div className="authPanel"><p className="sub">Loading...</p></div></main>;
 
@@ -544,9 +561,9 @@ export default function Home() {
   );
 
   const initials = (user?.full_name || user?.email || "K").replace(/[^A-Za-z]/g, "").slice(0, 2).toUpperCase() || "K";
-  const activeCount = applications.filter((a) => !["rejected", "accepted"].includes(a.status)).length;
-  const dueTomorrow = applications.filter((a) => a.job?.deadline && relDays(a.job.deadline) === 1).length;
-  const dueSoonCount = applications.filter((a) => a.job?.deadline && relDays(a.job.deadline) >= 0 && relDays(a.job.deadline) <= 7).length;
+  const activeCount = applications.filter((a) => !a.archived_at && !["rejected", "accepted"].includes(a.status)).length;
+  const dueTomorrow = applications.filter((a) => !a.archived_at && a.job?.deadline && relDays(a.job.deadline) === 1).length;
+  const dueSoonCount = applications.filter((a) => !a.archived_at && a.job?.deadline && relDays(a.job.deadline) >= 0 && relDays(a.job.deadline) <= 7).length;
   const subtitle = `${activeCount} active application${activeCount === 1 ? "" : "s"}`
     + (dueTomorrow ? ` · ${dueTomorrow} due tomorrow` : dueSoonCount ? ` · ${dueSoonCount} due within 7 days` : "");
 
@@ -594,6 +611,7 @@ export default function Home() {
       <header className="mobileBar">
         <div className="brandRow"><span className="logoMark">JT</span><b>Job Tracker</b></div>
         <div className="mobileBarActions">
+          <button type="button" className="iconBtn" aria-label="Analytics" title="Analytics" onClick={() => goView("analytics")}><Icon d={icons.chart} /></button>
           <button type="button" className="iconBtn" aria-label="Toggle theme" onClick={toggleTheme}><Icon d={theme === "light" ? icons.moon : icons.sun} /></button>
           <button type="button" className="btn primary small" onClick={() => openDrawer(EMPTY_JOB_FORM, null)}><Icon d={icons.plus} size={14} />Add job</button>
         </div>
@@ -638,7 +656,7 @@ export default function Home() {
               </div>
             </div>
 
-            <KpiStrip applications={applications} />
+            <KpiStrip applications={applications.filter((a) => !a.archived_at)} />
             <PipelineToolbar filters={filters} setFilters={setFilters} companies={companies} view={boardView} setView={setBoardView} />
 
             {loading && applications.length === 0 ? <SkeletonBoard /> : boardView === "board" ? (
@@ -764,6 +782,10 @@ export default function Home() {
                   <option value="updated">Sort: Recently updated</option>
                 </select>
               </label>
+              <label className="filterPill">
+                <input type="checkbox" checked={showArchived}
+                  onChange={(e) => setShowArchived(e.target.checked)} /> Show archived
+              </label>
             </div>
             <div className="tableWrap desktopTable">
               <table className="dataTable">
@@ -795,6 +817,7 @@ export default function Home() {
                             <button type="button" className="btn quiet small" onClick={() => openDrawer(formForJob(job), job.id)}>Edit</button>
                             <OverflowMenu label={`More actions for ${job.title}`} items={[
                               ...(job.source_url ? [{ label: "Open source", icon: icons.external, href: job.source_url }] : []),
+                              ...(app ? [{ label: app.archived_at ? "Unarchive" : "Archive", icon: icons.archive, onClick: () => void toggleArchive(app) }] : []),
                               { label: "Delete", icon: icons.trash, danger: true, onClick: () => askDeleteJob(job, app) },
                             ]} />
                           </div></td>
@@ -840,6 +863,7 @@ export default function Home() {
                         <button type="button" className="btn quiet small" onClick={() => openDrawer(formForJob(job), job.id)}>Edit</button>
                         <OverflowMenu label={`More actions for ${job.title}`} items={[
                           ...(job.source_url ? [{ label: "Open source", icon: icons.external, href: job.source_url }] : []),
+                          ...(app ? [{ label: app.archived_at ? "Unarchive" : "Archive", icon: icons.archive, onClick: () => void toggleArchive(app) }] : []),
                           { label: "Delete", icon: icons.trash, danger: true, onClick: () => askDeleteJob(job, app) },
                         ]} />
                       </div>
@@ -927,6 +951,10 @@ export default function Home() {
                   {STATUSES.map((st) => <option key={st} value={st}>{STAGE_LABEL[st]}</option>)}
                 </select>
               </label>
+              <label className="filterPill">
+                <input type="checkbox" checked={showArchived}
+                  onChange={(e) => setShowArchived(e.target.checked)} /> Show archived
+              </label>
               {(appQ || appStatus) && <button type="button" className="resetLink" onClick={() => { setAppQ(""); setAppStatus(""); }}>Reset filters</button>}
             </section>
             <div className="tableWrap desktopTable">
@@ -941,7 +969,7 @@ export default function Home() {
                       <tr key={app.id}>
                         <td><div className="roleCell">
                           <span className="monogram" style={{ background: `hsl(${hashHue(app.job?.company?.name || app.job?.title || "Job")} 65% 90%)`, color: `hsl(${hashHue(app.job?.company?.name || app.job?.title || "Job")} 55% 32%)` }} aria-hidden="true">{companyInitials(app.job?.company?.name || app.job?.title || "Job")}</span>
-                          <div className="listMain"><b title={app.job?.title}>{app.job?.title || `Job #${app.job_id}`}</b><small>{app.job?.company?.name || "No company"}</small></div>
+                          <div className="listMain"><b title={app.job?.title}>{app.job?.title || `Job #${app.job_id}`}</b><small>{app.job?.company?.name || "No company"}{app.archived_at ? " · Archived" : ""}</small></div>
                         </div></td>
                         <td className="mono">{app.applied_at ? fmtDate(app.applied_at) : <span className="mutedCell">—</span>}</td>
                         <td>{app.job?.deadline ? <DeadlineBadge iso={app.job.deadline} /> : <span className="mutedCell">—</span>}</td>
@@ -949,7 +977,10 @@ export default function Home() {
                         <td><StatusPillSelect status={app.status} label={`Status for ${app.job?.title || "job"}`} onChange={(st) => void moveStatus(app, st)} /></td>
                         <td><div className="rowActions">
                           {app.job && <button type="button" className="btn quiet small" onClick={() => openDrawer(formForJob(app.job!), app.job!.id)}>Edit</button>}
-                          <OverflowMenu label={`More actions for ${app.job?.title || "application"}`} items={[{ label: "Delete", icon: icons.trash, danger: true, onClick: () => askDeleteApplication(app) }]} />
+                          <OverflowMenu label={`More actions for ${app.job?.title || "application"}`} items={[
+                            { label: app.archived_at ? "Unarchive" : "Archive", icon: icons.archive, onClick: () => void toggleArchive(app) },
+                            { label: "Delete", icon: icons.trash, danger: true, onClick: () => askDeleteApplication(app) },
+                          ]} />
                         </div></td>
                       </tr>
                     ))}
@@ -979,7 +1010,10 @@ export default function Home() {
                     <div className="rowActions">
                       <StatusPillSelect status={app.status} label={`Status for ${app.job?.title || "job"}`} onChange={(s) => void moveStatus(app, s)} />
                       {app.job && <button type="button" className="btn quiet small" onClick={() => openDrawer(formForJob(app.job!), app.job!.id)}>Edit</button>}
-                      <OverflowMenu label={`More actions for ${app.job?.title || "application"}`} items={[{ label: "Delete", icon: icons.trash, danger: true, onClick: () => askDeleteApplication(app) }]} />
+                      <OverflowMenu label={`More actions for ${app.job?.title || "application"}`} items={[
+                        { label: app.archived_at ? "Unarchive" : "Archive", icon: icons.archive, onClick: () => void toggleArchive(app) },
+                        { label: "Delete", icon: icons.trash, danger: true, onClick: () => askDeleteApplication(app) },
+                      ]} />
                     </div>
                   </div>
                 ))}
@@ -987,39 +1021,10 @@ export default function Home() {
           </>
         )}
 
-        {view === "analytics" && (
+        {view === "analytics" && token && (
           <>
-            <div className="pageHead"><div><h1>Analytics</h1><p className="sub">Your search, measured honestly from your own pipeline.</p></div></div>
-            <KpiStrip applications={applications} />
-            <section className="panel">
-              <h2>Pipeline funnel</h2>
-              {STATUSES.map((s) => {
-                const n = applications.filter((a) => a.status === s).length;
-                const pct = applications.length ? Math.round((n / applications.length) * 100) : 0;
-                return (
-                  <div className="funnelRow" key={s}>
-                    <span className="funnelLabel"><span className={`dot st-${s}`} />{STAGE_LABEL[s]}</span>
-                    <span className="funnelBar"><span className={`funnelFill st-bg-${s}`} style={{ width: `${pct}%` }} /></span>
-                    <span className="mono funnelNum">{n} · {pct}%</span>
-                  </div>
-                );
-              })}
-            </section>
-            <section className="panel">
-              <h2>Upcoming deadlines</h2>
-              {applications.filter((a) => a.job?.deadline && relDays(a.job.deadline) >= 0)
-                .sort((a, b) => relDays(a.job!.deadline!) - relDays(b.job!.deadline!)).length === 0
-                ? <p className="sub">No upcoming deadlines. Add a deadline to a job to track it here.</p>
-                : applications.filter((a) => a.job?.deadline && relDays(a.job.deadline) >= 0)
-                  .sort((a, b) => relDays(a.job!.deadline!) - relDays(b.job!.deadline!))
-                  .map((a) => (
-                    <div className="listRow flat" key={a.id}>
-                      <div className="listMain"><b>{a.job?.title}</b><small>{a.job?.company?.name || ""}</small></div>
-                      <span className={`deadline ${deadlineInfo(a.job!.deadline!).tone}`}>{deadlineInfo(a.job!.deadline!).label}</span>
-                      <StatusPill status={a.status} />
-                    </div>
-                  ))}
-            </section>
+            <div className="pageHead"><div><h1>Analytics</h1><p className="sub">Event-backed, from your own pipeline. Exact ratios, no invented metrics.</p></div></div>
+            <AnalyticsView token={token} onOpenStale={(title) => { setAppQ(title); goView("applications"); }} />
           </>
         )}
 

@@ -281,6 +281,17 @@ class ApplicationPatch(BaseModel):
     reason: str | None = Field(default=None, max_length=500)
 
 
+class ArchiveIn(BaseModel):
+    reason: str | None = Field(default=None, max_length=500)
+
+    @field_validator("reason")
+    @classmethod
+    def _reason(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        return value.strip() or None
+
+
 class ApplicationOut(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
@@ -290,6 +301,8 @@ class ApplicationOut(BaseModel):
     applied_at: date | None
     follow_up_due_at: date | None = None
     next_step: str | None
+    archived_at: datetime | None = None
+    archive_reason: str | None = None
     created_at: datetime
     updated_at: datetime
     job: JobOut | None = None
@@ -345,6 +358,7 @@ class StatsOut(BaseModel):
     timezone: str = "Asia/Dhaka"
     active_applications: int = 0
     closed_applications: int = 0
+    archived_count: int = 0
 
 
 class QuickAddIn(BaseModel):

@@ -270,3 +270,56 @@ def test_phase3_details_include_events():
     result = run(client.get_application_details(5))
     assert result["events"][0]["event_type"] == "created"
     assert result["events_total"] == 1
+
+
+def test_phase5_analytics_triage_archive_and_search_archived():
+    seen = []
+
+    def handler(request):
+        seen.append(str(request.url))
+        path = request.url.path
+        if path == "/analytics/overview":
+            return httpx.Response(200, json={"cohort_size": 3})
+        if path == "/analytics/daily-triage":
+            return httpx.Response(200, json={"markdown_digest": "digest"})
+        if path.endswith("/archive"):
+            return httpx.Response(200, json={
+                "id": 9, "status": "applied",
+                "archived_at": "2026-12-26T00:00:00Z",
+                "archive_reason": "ghosted",
+                "job": {"id": 2, "title": "Role"},
+            })
+        return httpx.Response(200, json={"items": [], "total": 0})
+
+    client = JobTrackerClient("https://api.example.test", "jt_pat_test",
+                              transport=httpx.MockTransport(handler))
+    assert run(client.get_pipeline_analytics(90, 14))["cohort_size"] == 3
+    assert "window_days=90" in seen[-1]
+    assert run(client.get_daily_triage())["markdown_digest"] == "digest"
+    archived = run(client.archive_application(9, "ghosted"))
+    assert archived["archived_at"] is not None
+    assert archived["archive_reason"] == "ghosted"
+    run(client.search_applications(include_archived=True))
+    assert "include_archived=true" in seen[-1]
+
+
+def test_phase5_stdio_tools_resources_prompts_registered():
+    import server as stdio_server
+
+    async def collect():
+        tools = [t.name for t in await stdio_server.mcp.list_tools()]
+        resources = [str(r.uri) for r in await stdio_server.mcp.list_resources()]
+        prompts = [p.name for p in await stdio_server.mcp.list_prompts()]
+        return tools, resources, prompts
+
+    tools, resources, prompts = run(collect())
+    assert len(tools) == 12
+    assert "get_pipeline_analytics" in tools
+    assert "archive_application" in tools
+    assert not any("delete" in name for name in tools)
+    assert set(resources) == {
+        "jobtracker://pipeline/summary",
+        "jobtracker://deadlines/upcoming",
+        "jobtracker://analytics/overview",
+    }
+    assert set(prompts) == {"daily_triage", "prep_followup", "interview_prep"}

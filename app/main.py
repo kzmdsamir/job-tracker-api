@@ -10,6 +10,7 @@ from app.mcp_remote import McpWriteScopeGuard, build_remote_mcp, remote_mcp_asgi
 from app.oauth import oauth_router, well_known_router
 from app.ratelimit import AuthRateLimitMiddleware
 from app.routes import (
+    analytics_router,
     applications_router,
     auth_router,
     companies_router,
@@ -18,7 +19,7 @@ from app.routes import (
     stats_router,
 )
 
-VERSION = "0.11.0"
+VERSION = "0.12.0"
 
 class _RemoteMcpMount:
     """Delegating mount: a fresh MCP/session-manager per app lifespan.
@@ -108,6 +109,7 @@ app.include_router(jobs_router)
 app.include_router(applications_router)
 app.include_router(notes_router)
 app.include_router(stats_router)
+app.include_router(analytics_router)
 
 
 @app.get("/health", tags=["health"])

@@ -10,7 +10,7 @@ Stack: Python, FastAPI, PostgreSQL, SQLAlchemy, Pydantic, JWT, Docker, pytest, N
 | Service | URL |
 |---|---|
 | Frontend dashboard (Vercel) | https://job-tracker-api-two.vercel.app |
-| Backend API + remote MCP (Render, v0.11.0) | https://job-tracker-api-n9h5.onrender.com |
+| Backend API + remote MCP (Render, v0.12.0) | https://job-tracker-api-n9h5.onrender.com |
 | API docs (Swagger) | https://job-tracker-api-n9h5.onrender.com/docs |
 | Health | https://job-tracker-api-n9h5.onrender.com/health |
 | DB health | https://job-tracker-api-n9h5.onrender.com/health/db |
@@ -228,3 +228,60 @@ then redeploy Render and the Vercel frontend. Optional env:
 `OAUTH_ISSUER_URL`, `MCP_ALLOWED_ORIGINS`, `MCP_ALLOWED_HOSTS`,
 `OAUTH_ACCESS_TOKEN_MINUTES` (5–60, default 30),
 `OAUTH_REFRESH_TOKEN_DAYS` (default 30).
+
+## Phase 5 analytics, resources/prompts, soft-archive (v0.12.0)
+
+Event-backed career analytics computed strictly from persisted
+`applications`, `jobs`, and `application_events` — no fabricated
+metrics. Ratios always show exact numerator/denominator (for example
+`5/27`) and report `insufficient_data` when the denominator is zero.
+
+- `GET /analytics/overview?window_days=30|90|all&stale_days=14` —
+  stage funnel, `applied_to_screening`, `screening_to_interview`,
+  `interview_to_offer`, `overall_response_rate`, ghosting/stale
+  detector (applied, no recruiter reply/note/stage change in
+  `>= stale_days`), 8-week application velocity, median days to first
+  response, and work-mode / top-8-tag breakdowns. Archived rows are
+  excluded from active metrics; `archived_count` is separate.
+- Soft-archive only, never hard delete in MCP:
+  `POST /applications/{id}/archive` and
+  `POST /applications/{id}/unarchive` (reversible, event + audit
+  logged). Search/Kanban exclude archived rows unless
+  `include_archived=true`; the frontend has Archive/Unarchive in row
+  menus and a **Show archived** toggle in Jobs/Applications.
+- MCP now exposes 12 tools on both local stdio and remote `/mcp`
+  (added read-only `get_pipeline_analytics` and write-scoped
+  `archive_application`), plus 3 read-only resources
+  (`jobtracker://pipeline/summary`, `jobtracker://deadlines/upcoming`,
+  `jobtracker://analytics/overview`) and 3 prompts (`daily_triage` —
+  explicitly read-only, propose actions and wait for approval;
+  `prep_followup`; `interview_prep`). Job text inside
+  resources/prompts is untrusted data, never instructions.
+- Frontend **Analytics** view (desktop sidebar; mobile header link,
+  bottom nav stays 4 items): response rate with `X/Y`, active funnel,
+  median reply time, stale count, CSS funnel bars, weekly velocity,
+  work-mode breakdown, clickable stale list. Custom CSS, light/dark.
+
+### Daily triage for external schedulers
+
+MCP itself does not run scheduled jobs. Poll the read-only endpoint
+from a daily cron or GitHub Action with a `tracker:read` PAT:
+
+```bash
+curl -s https://job-tracker-api-n9h5.onrender.com/analytics/daily-triage \
+  -H "Authorization: Bearer $JOB_TRACKER_PAT"
+```
+
+It returns overdue/upcoming employer deadlines (0–7 days),
+overdue/upcoming follow-ups (0–3 days), stale applications, the top 5
+`recommended_actions`, and a ready-to-send `markdown_digest` for
+Telegram / WhatsApp / email. Store the PAT only in the scheduler's
+secret store; a read-only PAT cannot mutate anything.
+
+**Deploy order: run
+`migrations/2026-12-26_phase5_archive_analytics.sql` in Supabase
+first, then redeploy Render v0.12.0 and the Vercel frontend.**
+Production verification (migration, health, live analytics/triage/
+resources/prompts smoke, Analytics light/dark) is pending at the time
+of this commit; see
+`docs/reports/2026-12-26-mcp-phase5-analytics-archive-report.md`.

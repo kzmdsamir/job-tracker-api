@@ -149,6 +149,10 @@ class Application(Base):
     applied_at: Mapped[date | None] = mapped_column(Date)
     follow_up_due_at: Mapped[date | None] = mapped_column(Date, index=True)
     next_step: Mapped[str | None] = mapped_column(Text)
+    archived_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), index=True
+    )
+    archive_reason: Mapped[str | None] = mapped_column(String(500))
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=utcnow, nullable=False
     )
@@ -222,7 +226,7 @@ class IdempotencyKey(Base):
 class ApplicationEvent(Base):
     """Business timeline for an application (separate from audit logs)."""
     __tablename__ = "application_events"
-    __table_args__ = (CheckConstraint("event_type IN ('created','stage_changed','follow_up_set','note_added','recruiter_replied','follow_up_sent')"),)
+    __table_args__ = (CheckConstraint("event_type IN ('created','stage_changed','follow_up_set','note_added','recruiter_replied','follow_up_sent','archived','unarchived')"),)
 
     id: Mapped[int] = mapped_column(PK, primary_key=True)
     user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)

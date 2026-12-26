@@ -5,6 +5,7 @@ Naming: `YYYY-MM-DD-<topic>-report.md`, newest first.
 
 | Date | Report | Result |
 |---|---|---|
+| 2026-12-26 | [MCP Phase 5 analytics/archive](2026-12-26-mcp-phase5-analytics-archive-report.md) | Event-backed analytics, resources/prompts, soft-archive, triage, 48+10 tests, prod pending |
 | 2026-12-26 | [MCP Phase 4 remote OAuth](2026-12-26-mcp-phase4-remote-oauth-report.md) | Remote /mcp + OAuth PKCE + shared service, 42+8 tests, prod v0.11.0 live OAuth smoke passed |
 | 2026-12-26 | [MCP Phase 3 writes/events/audit](2026-12-26-mcp-phase3-writes-events-audit-report.md) | Atomic idempotent quick-add, events + audit, 10 MCP tools, 41 tests |
 | 2026-12-26 | [MCP Phase 2 persisted fields](2026-12-26-mcp-phase2-persisted-fields-report.md) | Typed job fields, follow-ups, timezone, safe legacy sync, read-only MCP |

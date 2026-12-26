@@ -23,6 +23,7 @@ from app.schemas import (
     ApiTokenCreated,
     ApiTokenOut,
     ApplicationStatus,
+    ArchiveIn,
     CompanyIn,
     CompanyOut,
     CompanyPatch,
@@ -44,7 +45,7 @@ from app.schemas import (
     UserPatch,
     WorkMode,
 )
-from app.services import tracker_service as svc
+from app.services import analytics_service, tracker_service as svc
 from app.security import (
     create_access_token,
     create_personal_access_token,
@@ -59,6 +60,7 @@ jobs_router = APIRouter(prefix="/jobs", tags=["jobs"])
 applications_router = APIRouter(prefix="/applications", tags=["applications"])
 notes_router = APIRouter(prefix="/notes", tags=["notes"])
 stats_router = APIRouter(tags=["stats"])
+analytics_router = APIRouter(prefix="/analytics", tags=["analytics"])
 
 
 def _page(items, total, skip, limit):
@@ -383,6 +385,7 @@ def list_jobs(
     work_mode: WorkMode | None = None,
     tag: str | None = None,
     sort: str | None = Query(None, pattern="^(deadline|newest)$"),
+    include_archived: bool = False,
     skip: int = Query(0, ge=0),
     limit: int = Query(20, ge=1, le=100),
     db: Session = Depends(get_db),
@@ -391,8 +394,13 @@ def list_jobs(
     stmt = (
         select(Job)
         .options(joinedload(Job.company))
+        .outerjoin(Application, Application.job_id == Job.id)
         .where(Job.user_id == user.id)
     )
+    if not include_archived:
+        stmt = stmt.where(
+            (Application.id.is_(None)) | (Application.archived_at.is_(None))
+        )
     if q:
         like = f"%{q}%"
         stmt = stmt.outerjoin(Company, Job.company_id == Company.id).where(
@@ -405,9 +413,7 @@ def list_jobs(
     if company_id is not None:
         stmt = stmt.where(Job.company_id == company_id)
     if status_filter is not None:
-        stmt = stmt.join(Application, Application.job_id == Job.id).where(
-            Application.status == status_filter.value
-        )
+        stmt = stmt.where(Application.status == status_filter.value)
     if deadline_from is not None:
         stmt = stmt.where(Job.deadline >= deadline_from)
     if deadline_to is not None:
@@ -501,6 +507,7 @@ def list_applications(
     follow_up_from: date | None = None,
     follow_up_to: date | None = None,
     sort: str | None = Query(None, pattern="^(follow_up|deadline|newest)$"),
+    include_archived: bool = False,
     skip: int = Query(0, ge=0),
     limit: int = Query(20, ge=1, le=100),
     db: Session = Depends(get_db),
@@ -511,7 +518,7 @@ def list_applications(
         stage=status_filter.value if status_filter else None,
         work_mode=work_mode.value if work_mode else None, tag=tag,
         follow_up_from=follow_up_from, follow_up_to=follow_up_to,
-        sort=sort, limit=limit, offset=skip,
+        sort=sort, limit=limit, offset=skip, include_archived=include_archived,
     )
     return _page(result["items"], result["total"], skip, limit)
 
@@ -552,6 +559,33 @@ def patch_application(
 ):
     actor = svc.Actor.from_auth_context(context)
     return _service_call(svc.patch_application_rest, db, context.user, application_id, data, actor)
+
+
+@applications_router.post("/{application_id}/archive", response_model=ApplicationOut)
+def archive_application(
+    application_id: int,
+    data: ArchiveIn | None = None,
+    db: Session = Depends(get_db),
+    context: AuthContext = Depends(get_auth_context),
+):
+    """Soft-archive (reversible). Requires tracker:write for PATs."""
+    actor = svc.Actor.from_auth_context(context)
+    return _service_call(
+        svc.archive_application, db, context.user, application_id, actor,
+        reason=data.reason if data else None,
+    )
+
+
+@applications_router.post("/{application_id}/unarchive", response_model=ApplicationOut)
+def unarchive_application(
+    application_id: int,
+    db: Session = Depends(get_db),
+    context: AuthContext = Depends(get_auth_context),
+):
+    actor = svc.Actor.from_auth_context(context)
+    return _service_call(
+        svc.unarchive_application, db, context.user, application_id, actor
+    )
 
 
 @applications_router.delete("/{application_id}", status_code=204)
@@ -637,3 +671,37 @@ def stats(
     db: Session = Depends(get_db), user: User = Depends(get_current_user)
 ):
     return svc.get_pipeline_summary(db, user)
+
+
+# ---------------------------------------------------------------- analytics
+def _parse_window_days(raw: str) -> int | None:
+    value = str(raw).strip().lower()
+    if value == "all":
+        return None
+    if value in {"30", "90"}:
+        return int(value)
+    raise HTTPException(422, "window_days must be 30, 90, or all")
+
+
+@analytics_router.get("/overview")
+def analytics_overview(
+    window_days: str = Query("30"),
+    stale_days: int = Query(14, ge=1, le=365),
+    db: Session = Depends(get_db),
+    user: User = Depends(get_current_user),
+):
+    """Event-backed analytics. tracker:read PAT or JWT."""
+    return _service_call(
+        analytics_service.get_pipeline_analytics, db, user,
+        window_days=_parse_window_days(window_days), stale_days=stale_days,
+    )
+
+
+@analytics_router.get("/daily-triage")
+def analytics_daily_triage(
+    stale_days: int = Query(14, ge=1, le=365),
+    db: Session = Depends(get_db),
+    user: User = Depends(get_current_user),
+):
+    """Read-only daily triage for external schedulers (tracker:read PAT)."""
+    return analytics_service.get_daily_triage(db, user, stale_days=stale_days)

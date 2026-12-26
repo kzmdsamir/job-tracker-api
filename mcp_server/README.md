@@ -1,8 +1,8 @@
-# Job Tracker MCP Server — local stdio (Phases 1–3) + remote HTTP (Phase 4)
+# Job Tracker MCP Server — local stdio + remote HTTP (Phases 1–5)
 
 Local-first `stdio` MCP server using the official Python MCP SDK v2
 (`mcp==2.4.1`, `MCPServer`). It has **no database access** and exposes
-**no delete/archive tools**. It calls the FastAPI REST API over HTTPS with
+**no hard-delete tools** (soft-archive only, reversible). It calls the FastAPI REST API over HTTPS with
 a scoped, revocable personal access token (PAT).
 
 ## Tools
@@ -15,6 +15,8 @@ a scoped, revocable personal access token (PAT).
 - `get_application_details` (includes persisted description, notes, and latest 10 application events)
 - `get_upcoming_deadlines` (separate `employer_deadlines` and
   `follow_ups` sections, computed in the user's stored timezone)
+- `get_pipeline_analytics` (Phase 5 event-backed funnel/response/
+  ghosting analytics, exact numerator/denominator ratios)
 
 Write tools (require `tracker:write`):
 - `quick_add_application` (atomic; auto UUID idempotency key if omitted;
@@ -23,6 +25,7 @@ Write tools (require `tracker:write`):
 - `update_job_details`
 - `set_follow_up`
 - `add_application_note`
+- `archive_application` (soft-archive, reversible via REST unarchive)
 
 No tool accepts `user_id`; the API derives the user from the PAT.
 Write timeouts return `status: "uncertain"` — do not claim success or
@@ -135,7 +138,11 @@ Cloud/mobile hosts that support remote MCP + OAuth can connect directly:
 - Auth: OAuth 2.1 authorization code + PKCE; approve the consent screen
   in the Job Tracker frontend. Scopes: `tracker:read` (read pipeline),
   `tracker:write` (add & edit applications/notes).
-- Same 10 tools as local stdio; no delete/archive tools.
+- Same 12 tools as local stdio; no hard-delete tools.
+- Resources: `jobtracker://pipeline/summary`,
+  `jobtracker://deadlines/upcoming`, `jobtracker://analytics/overview`.
+- Prompts: `daily_triage` (read-only, approval-first),
+  `prep_followup`, `interview_prep`. Same resources/prompts on stdio.
 - Manage/revoke connected clients and PATs in the frontend under
   **Settings → Connected AI Agents & Tokens**, which also shows
   copy-paste configs for Cursor, Claude Desktop, and OpenCode.
