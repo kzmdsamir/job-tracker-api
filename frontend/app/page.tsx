@@ -403,7 +403,7 @@ export default function Home() {
     try {
       await api(`/applications/${app.id}/${archiving ? "archive" : "unarchive"}`,
         token, { method: "POST", body: JSON.stringify({}) });
-      toast(archiving ? "Archived. Find it with Show archived." : "Restored from archive.");
+      toast(archiving ? "Archived. Find it under Jobs → Filters → Include archived jobs." : "Restored from archive.");
       await load(token);
     } catch (e) {
       toast(e instanceof Error ? e.message : "Archive failed.", "error");
@@ -771,7 +771,7 @@ export default function Home() {
               </div>
             </div>
             <div className="toolbarWrap">
-              <PipelineToolbar filters={filters} setFilters={setFilters} companies={companies} view={boardView} setView={setBoardView} showViewToggle={false} />
+              <PipelineToolbar filters={filters} setFilters={setFilters} companies={companies} view={boardView} setView={setBoardView} showViewToggle={false} showArchived={showArchived} setShowArchived={setShowArchived} showArchivedFilter />
               <label className="filterPill sortPill"><span className="srOnly">Sort jobs</span>
                 <select aria-label="Sort jobs" value={jobSort} onChange={(e) => setJobSort(e.target.value)}>
                   <option value="newest">Sort: Newest</option>
@@ -782,10 +782,6 @@ export default function Home() {
                   <option value="updated">Sort: Recently updated</option>
                 </select>
               </label>
-              <button type="button" className={`archivedToggle ${showArchived ? "active" : ""}`} aria-pressed={showArchived}
-                onClick={() => setShowArchived(!showArchived)}>
-                Archived <span className="archivedDot" aria-hidden="true" />
-              </button>
             </div>
             <div className="tableWrap desktopTable">
               <table className="dataTable">
@@ -951,11 +947,7 @@ export default function Home() {
                   {STATUSES.map((st) => <option key={st} value={st}>{STAGE_LABEL[st]}</option>)}
                 </select>
               </label>
-              <button type="button" className={`archivedToggle ${showArchived ? "active" : ""}`} aria-pressed={showArchived}
-                onClick={() => setShowArchived(!showArchived)}>
-                Archived <span className="archivedDot" aria-hidden="true" />
-              </button>
-              {(appQ || appStatus) && <button type="button" className="resetLink" onClick={() => { setAppQ(""); setAppStatus(""); }}>Reset filters</button>}
+              {(appQ || appStatus || showArchived) && <button type="button" className="resetLink" onClick={() => { setAppQ(""); setAppStatus(""); setShowArchived(false); }}>Reset filters</button>}
             </section>
             <div className="tableWrap desktopTable">
               <table className="dataTable">

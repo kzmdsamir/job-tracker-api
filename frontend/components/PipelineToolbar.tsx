@@ -8,9 +8,10 @@ import { Icon, icons } from "./ui";
 export interface Filters { q: string; status: string; company: string; workMode: string; deadline: string }
 export const EMPTY_FILTERS: Filters = { q: "", status: "", company: "", workMode: "", deadline: "" };
 
-export default function PipelineToolbar({ filters, setFilters, companies, view, setView, showViewToggle = true }: {
+export default function PipelineToolbar({ filters, setFilters, companies, view, setView, showViewToggle = true, showArchived, setShowArchived, showArchivedFilter = false }: {
   filters: Filters; setFilters: (f: Filters) => void; companies: Company[];
   view: "board" | "list"; setView: (v: "board" | "list") => void; showViewToggle?: boolean;
+  showArchived?: boolean; setShowArchived?: (value: boolean) => void; showArchivedFilter?: boolean;
 }) {
   const [localQ, setLocalQ] = useState(filters.q);
   const [showFilters, setShowFilters] = useState(false);
@@ -32,7 +33,7 @@ export default function PipelineToolbar({ filters, setFilters, companies, view, 
     return () => document.removeEventListener("keydown", onKey);
   }, []);
 
-  const activeCount = [filters.status, filters.company, filters.workMode, filters.deadline].filter(Boolean).length;
+  const activeCount = [filters.status, filters.company, filters.workMode, filters.deadline].filter(Boolean).length + (showArchivedFilter && showArchived ? 1 : 0);
   const set = (patch: Partial<Filters>) => setFilters({ ...filters, ...patch });
 
   const filterControls = (
@@ -68,8 +69,19 @@ export default function PipelineToolbar({ filters, setFilters, companies, view, 
           <option value="none">No deadline</option>
         </select>
       </label>
+      {showArchivedFilter && (
+        <div className="visibilityRow">
+          <span className="visibilityLabel">Visibility</span>
+          <span className="visibilityText"><b>Include archived jobs</b><small>Show previously archived roles.</small></span>
+          <button type="button" role="switch" aria-checked={!!showArchived} aria-label="Include archived jobs"
+            className={`visibilitySwitch ${showArchived ? "on" : ""}`}
+            onClick={() => setShowArchived?.(!showArchived)}>
+            <span className="visibilityKnob" aria-hidden="true" />
+          </button>
+        </div>
+      )}
       {activeCount > 0 && (
-        <button type="button" className="resetLink" onClick={() => setFilters({ ...EMPTY_FILTERS, q: filters.q })}>Reset filters</button>
+        <button type="button" className="resetLink" onClick={() => { setFilters({ ...EMPTY_FILTERS, q: filters.q }); setShowArchived?.(false); }}>Reset filters</button>
       )}
     </>
   );
