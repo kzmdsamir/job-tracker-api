@@ -10,6 +10,12 @@ import { ConfirmDialog, EmptyState, Icon, Spinner, icons } from "./ui";
 
 type ToastFn = (text: string, tone?: "ok" | "error") => void;
 const CLIENT_TABS: [string, string][] = [["opencode","OpenCode"],["cursor","Cursor"],["claude","Claude Desktop"],["codex","Codex"],["custom","Custom Agent"]];
+const SETTINGS_TABS: [string, string, string][] = [
+  ["developer", "Developer MCP", icons.settings],
+  ["tokens", "Personal Access Tokens", icons.key],
+  ["apps", "Connected Apps", icons.shield],
+  ["account", "Account", icons.eye],
+];
 
 function fmtWhen(iso: string | null | undefined, empty = "Never") {
   if (!iso) return empty;
@@ -86,6 +92,7 @@ export default function SettingsView({ token, user, toast, onLogout }: { token: 
   const [scopeSel, setScopeSel] = useState<McpScopeSelection>("read");
   const [clientTab, setClientTab] = useState("opencode");
   const [ocVersion, setOcVersion] = useState<"v1" | "v2">("v1");
+  const [settingsTab, setSettingsTab] = useState("developer");
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -103,6 +110,10 @@ export default function SettingsView({ token, user, toast, onLogout }: { token: 
   }, [token]);
 
   useEffect(() => { void load(); }, [load]);
+  useEffect(() => {
+    document.getElementById(`settings-tab-${settingsTab}`)
+      ?.scrollIntoView({ block: "nearest", inline: "nearest" });
+  }, [settingsTab]);
 
   async function onCopy(id: string, text: string, what: string) {
     if (await copyText(text)) {
@@ -177,6 +188,20 @@ export default function SettingsView({ token, user, toast, onLogout }: { token: 
     } finally { setRevoking(""); }
   }
 
+  function onSettingsTabKeyDown(e: KeyboardEvent<HTMLButtonElement>) {
+    const i = SETTINGS_TABS.findIndex(([id]) => id === settingsTab);
+    let next = -1;
+    if (e.key === "ArrowRight") next = (i + 1) % SETTINGS_TABS.length;
+    else if (e.key === "ArrowLeft") next = (i - 1 + SETTINGS_TABS.length) % SETTINGS_TABS.length;
+    else if (e.key === "Home") next = 0;
+    else if (e.key === "End") next = SETTINGS_TABS.length - 1;
+    if (next < 0) return;
+    e.preventDefault();
+    const id = SETTINGS_TABS[next][0];
+    setSettingsTab(id);
+    document.getElementById(`settings-tab-${id}`)?.focus();
+  }
+
   function onTabKeyDown(e: KeyboardEvent<HTMLButtonElement>) {
     const i = CLIENT_TABS.findIndex(([id]) => id === clientTab);
     let next = -1;
@@ -196,7 +221,7 @@ export default function SettingsView({ token, user, toast, onLogout }: { token: 
       <div className="pageHead">
         <div>
           <h1>Settings</h1>
-          <p className="sub">Manage connected AI agents and configure developer integrations for your job pipeline.</p>
+          <p className="sub">Manage your job tracker and connected AI agents.</p>
         </div>
         <div className="headActions">
           <button type="button" className="btn quiet" onClick={() => void load()} disabled={loading} aria-label="Refresh settings">
@@ -207,7 +232,20 @@ export default function SettingsView({ token, user, toast, onLogout }: { token: 
 
       {loadError && <p className="notice error" role="alert">{loadError}</p>}
 
-      <section className="panel settingsPanel" aria-labelledby="agents-heading">
+      <div className="settingsNav" role="tablist" aria-label="Settings sections">
+        {SETTINGS_TABS.map(([id, label, icon]) => (
+          <button key={id} type="button" role="tab" id={`settings-tab-${id}`}
+            aria-selected={settingsTab === id} aria-controls={`settings-panel-${id}`}
+            tabIndex={settingsTab === id ? 0 : -1}
+            className={settingsTab === id ? "active" : ""}
+            onClick={() => setSettingsTab(id)} onKeyDown={onSettingsTabKeyDown}>
+            <Icon d={icon} size={15} />{label}
+          </button>
+        ))}
+      </div>
+
+      {settingsTab === "developer" && (
+      <section className="panel settingsPanel" role="tabpanel" id="settings-panel-developer" aria-labelledby="settings-tab-developer">
         <div className="settingsHead">
           <span className="emptyMark" aria-hidden="true"><Icon d={icons.shield} size={20} /></span>
           <div>
@@ -272,7 +310,7 @@ export default function SettingsView({ token, user, toast, onLogout }: { token: 
 
         {configMode === "local" ? (
           <div className="settingsClientPanel"><div className="settingsWorkspace">
-            <p className="sub">Create a PAT below with the selected scope, copy it once, then point your tool at <span className="mono">mcp_server/server.py</span> with your real Python path. Pass <span className="mono">JOB_TRACKER_API_URL</span> and <span className="mono">JOB_TRACKER_PAT</span> via environment — never commit a real PAT to Git.</p>
+            <p className="sub">Create a PAT in the Personal Access Tokens tab with the selected scope, copy it once, then point your tool at <span className="mono">mcp_server/server.py</span> with your real Python path. Pass <span className="mono">JOB_TRACKER_API_URL</span> and <span className="mono">JOB_TRACKER_PAT</span> via environment — never commit a real PAT to Git.</p>
             <CodeBlock id="local-stdio" title="Local stdio · JSON" scope={scopeSel} code={localStdioConfig(API_URL)} copied={copied} onCopy={onCopy} />
           </div></div>
         ) : (
@@ -343,6 +381,13 @@ export default function SettingsView({ token, user, toast, onLogout }: { token: 
           </>
         )}
 
+      </section>
+      )}
+
+      {settingsTab === "tokens" && (
+      <section className="panel settingsPanel" role="tabpanel" id="settings-panel-tokens" aria-labelledby="settings-tab-tokens">
+        <h2>Personal Access Tokens</h2>
+        <p className="sub">Tokens for local MCP agents on your own machine. A raw token is shown only once at creation.</p>
 <h3 className="settingsSubhead">Create a personal access token</h3>
         <form className="patForm" onSubmit={createPat}>
           <label className="patLabelField">
@@ -400,7 +445,7 @@ export default function SettingsView({ token, user, toast, onLogout }: { token: 
           <p className="sub" aria-busy="true"><Spinner /> Loading tokens…</p>
         ) : pats.length === 0 ? (
           <EmptyState title="No tokens yet"
-            body="Create a PAT above for a local MCP agent, or connect a remote agent with OAuth below." />
+            body="Create a PAT above for a local MCP agent, or connect a remote agent with OAuth from the Developer MCP tab." />
         ) : (
           <ul className="agentList">
             {pats.map((pat) => (
@@ -430,12 +475,19 @@ export default function SettingsView({ token, user, toast, onLogout }: { token: 
           </ul>
         )}
 
+      </section>
+      )}
+
+      {settingsTab === "apps" && (
+      <section className="panel settingsPanel" role="tabpanel" id="settings-panel-apps" aria-labelledby="settings-tab-apps">
+        <h2>Connected Apps</h2>
+        <p className="sub">AI agents connected with OAuth. Revoking stops access immediately; the agent can ask to connect again later.</p>
         <h3 className="settingsSubhead">Connected agents (OAuth)</h3>
         {loading && clients.length === 0 ? (
           <p className="sub" aria-busy="true"><Spinner /> Loading connected agents…</p>
         ) : clients.length === 0 ? (
           <EmptyState title="No agents connected yet"
-            body="Add the remote MCP server to your AI tool using a config below, then approve the sign-in request here in your browser." />
+            body="Add the remote MCP server to your AI tool using a config in the Developer MCP tab, then approve the sign-in request here in your browser." />
         ) : (
           <ul className="agentList">
             {clients.map((client) => (
@@ -471,10 +523,10 @@ export default function SettingsView({ token, user, toast, onLogout }: { token: 
           </ul>
         )}
       </section>
+      )}
 
-
-
-      <section className="panel settingsPanel settingsMobileAccount" aria-labelledby="account-heading">
+      {settingsTab === "account" && (
+      <section className="panel settingsPanel settingsAccount settingsMobileAccount" role="tabpanel" id="settings-panel-account" aria-labelledby="settings-tab-account">
         <h2 id="account-heading">Account</h2>
         <div className="settingsAccountRow">
           <span className="avatar" aria-hidden="true">{(user?.full_name || user?.email || "K").replace(/[^A-Za-z]/g, "").slice(0, 2).toUpperCase() || "K"}</span>
@@ -485,6 +537,7 @@ export default function SettingsView({ token, user, toast, onLogout }: { token: 
           <Icon d={icons.logout} />Log out
         </button>
       </section>
+      )}
 
       {confirm && (
         <ConfirmDialog title={confirm.title} body={confirm.body} confirmLabel={confirm.label}
