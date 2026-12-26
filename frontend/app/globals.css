@@ -1,5 +1,7 @@
 /* Job Tracker design system — Linear calm + Huntr pipeline clarity */
 :root{
+  color-scheme:light;
+  --scroll-thumb:#C9C9D1; --scroll-thumb-hover:#A5B4FC;
   --canvas:#FAFAFA; --surface:#FFFFFF; --surface-2:#F4F4F5; --border:#E4E4E7;
   --text:#09090B; --text-2:#52525B; --muted:#71717A;
   --accent:#4F46E5; --accent-hover:#4338CA; --accent-soft:#EEF2FF; --on-accent:#FFFFFF;
@@ -12,6 +14,8 @@
   --r-col:12px; --r-card:10px; --r-ctl:8px;
 }
 html[data-theme="dark"]{
+  color-scheme:dark;
+  --scroll-thumb:#3F3F46; --scroll-thumb-hover:#6366F1;
   --canvas:#09090B; --surface:#111113; --surface-2:#18181B; --border:#27272A;
   --text:#FAFAFA; --text-2:#A1A1AA; --muted:#8B8B93;
   --accent:#6366F1; --accent-hover:#818CF8; --accent-soft:#1E1B4B; --on-accent:#FFFFFF;
@@ -196,9 +200,12 @@ html[data-theme="dark"] .kpi.danger .kpiValue,html[data-theme="dark"] .kpi.dange
 
 /* Kanban */
 .stageJump{display:none}
-.kanban{display:flex;gap:12px;overflow-x:auto;padding-bottom:24px;scrollbar-width:thin;align-items:flex-start}
+.kanban{display:flex;gap:12px;overflow-x:auto;max-width:100%;min-width:0;padding-bottom:14px;align-items:flex-start;
+  scrollbar-width:thin;scrollbar-color:var(--scroll-thumb) transparent}
 .kanban::-webkit-scrollbar{height:8px}
-.kanban::-webkit-scrollbar-thumb{background:var(--border);border-radius:9999px}
+.kanban::-webkit-scrollbar-track{background:transparent}
+.kanban::-webkit-scrollbar-thumb{background:var(--scroll-thumb);border-radius:999px}
+.kanban::-webkit-scrollbar-thumb:hover{background:var(--scroll-thumb-hover)}
 .column{background:var(--surface-2);border:1px solid var(--border);border-radius:var(--r-col);
   padding:10px;display:flex;flex-direction:column;gap:10px;min-height:180px;transition:border-color .15s,background .15s;
   width:272px;flex:0 0 272px;min-width:0;max-height:calc(100dvh - 230px)}
@@ -208,9 +215,12 @@ html[data-theme="dark"] .kpi.danger .kpiValue,html[data-theme="dark"] .kpi.dange
 .colCount{color:var(--muted);font-size:12px;background:var(--surface);border:1px solid var(--border);
   border-radius:9999px;padding:0 8px;line-height:19px}
 .colAdd{margin-left:auto}
-.columnBody{display:flex;flex-direction:column;gap:10px;overflow-y:auto;min-height:0;padding-right:2px;scrollbar-width:thin}
+.columnBody{display:flex;flex-direction:column;gap:10px;overflow-y:auto;min-height:0;min-width:0;padding-right:2px;
+  scrollbar-width:thin;scrollbar-color:var(--scroll-thumb) transparent}
 .columnBody::-webkit-scrollbar{width:6px}
-.columnBody::-webkit-scrollbar-thumb{background:var(--border);border-radius:9999px}
+.columnBody::-webkit-scrollbar-track{background:transparent}
+.columnBody::-webkit-scrollbar-thumb{background:var(--scroll-thumb);border-radius:999px}
+.columnBody::-webkit-scrollbar-thumb:hover{background:var(--scroll-thumb-hover)}
 .emptyCol{border:1.5px dashed var(--border);background:transparent;border-radius:var(--r-card);
   color:var(--muted);font-size:12.5px;font-weight:550;padding:18px 10px;cursor:pointer;min-height:64px;width:100%}
 .emptyCol:hover{border-color:var(--accent);color:var(--accent)}
@@ -486,7 +496,8 @@ tbody tr{transition:background .12s} tbody tr:hover{background:var(--surface-2)}
   .sortPill{width:100%}
   .sortPill select{width:100%}
 }
-html,body{overflow-x:clip}
+/* Root overflow is fixed by containment (min-width:0/max-width:100%) below,
+   not masked with overflow-x on html/body. */
 
 /* Legacy local-details sync */
 .syncBanner{display:flex;align-items:center;justify-content:space-between;gap:16px;
@@ -624,3 +635,62 @@ button.staleRow:hover{background:var(--surface-2)}
   .settingsMobileAccount{display:block;margin-top:16px;padding-bottom:calc(96px + env(safe-area-inset-bottom))}
   .settingsClientPanel{padding:14px}
 }
+
+/* Settings polish + themed scrollbars (scoped: .settings* / .mcp* / kanban) */
+.settingsPanel{max-width:1120px;min-width:0}
+.settingsFieldLabel{display:block;font-size:12px;font-weight:650;text-transform:uppercase;
+  letter-spacing:.05em;color:var(--muted);margin:0 0 8px}
+.settingsModeScopeRow{display:grid;grid-template-columns:minmax(0,1fr);gap:16px;margin:0 0 14px}
+.settingsModeCol,.settingsScopeCol{min-width:0}
+.settingsModeHint{display:block;color:var(--muted);font-size:12.5px;line-height:1.5;margin-top:8px;max-width:340px}
+.settingsModeCol .configToggle{margin-bottom:0}
+.settingsScopeNote{margin-top:8px}
+.settingsTabs{flex-wrap:wrap;overflow-x:visible}
+.settingsWorkspace{display:grid;grid-template-columns:minmax(0,1fr);gap:14px;min-width:0}
+.settingsWorkspace>*{min-width:0}
+.settingsWorkspace .settingsCodeCard{margin-top:0}
+.settingsWorkspace .settingsHow{margin:0}
+.settingsWorkspace .settingsSteps{margin:0}
+.mcpCodeViewer{width:100%;max-width:100%;min-width:0;box-sizing:border-box;
+  scrollbar-width:thin;scrollbar-color:var(--scroll-thumb) transparent}
+.mcpCodeViewer::-webkit-scrollbar{height:8px;width:8px}
+.mcpCodeViewer::-webkit-scrollbar-track{background:transparent}
+.mcpCodeViewer::-webkit-scrollbar-thumb{background:var(--scroll-thumb);border-radius:999px}
+.mcpCodeViewer::-webkit-scrollbar-thumb:hover{background:var(--scroll-thumb-hover)}
+.settingsTabs{scrollbar-width:thin;scrollbar-color:var(--scroll-thumb) transparent}
+@media (min-width:1024px){
+  .settingsModeScopeRow{grid-template-columns:minmax(240px,320px) minmax(0,1fr);gap:22px;align-items:start}
+  .settingsWorkspace{grid-template-columns:minmax(0,1.05fr) minmax(0,.95fr);align-items:start}
+  .settingsWorkspace>.settingsCodeCard{grid-column:1;grid-row:1/span 4}
+  .settingsWorkspace>*:not(.settingsCodeCard){grid-column:2}
+}
+@media (max-width:767px){
+  .settingsPanel{padding:14px}
+  .settingsHead{gap:10px}
+  .settingsHead .emptyMark{width:36px;height:36px}
+  .settingsPanel .sub{font-size:12.5px}
+  .settingsHow{padding:10px 12px;margin:10px 0}
+  .settingsOverview{padding:12px;gap:10px;margin:10px 0}
+  .settingsSubhead{margin:16px 0 8px}
+  .settingsModeScopeRow{gap:12px;margin-bottom:10px}
+  .settingsScope{gap:8px}
+  .settingsScopeCard{padding:11px 12px}
+  .settingsTabs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;padding:2px 0 8px}
+  .settingsTabs button{flex:none;min-width:0;padding:8px 4px;font-size:12.5px;line-height:1.25;
+    white-space:normal;overflow-wrap:break-word}
+  .settingsClientPanel{padding:12px}
+  .settingsSteps{font-size:13px;line-height:1.55;padding-left:20px}
+  .settingsCodeCard{padding:11px}
+  .mcpCodeViewer{white-space:pre-wrap;overflow-wrap:anywhere;word-break:break-word;
+    overflow-x:hidden;font-size:11.5px;padding:10px}
+  .settingsMobileAccount{padding-bottom:calc(20px + env(safe-area-inset-bottom))}
+}
+/* Overflow containment for intentional scrollers (no html/body masking) */
+.appShell{min-width:0}
+.main{min-width:0}
+.panel,.tableWrap,.drawerBody{min-width:0;max-width:100%}
+.tableWrap,.drawerBody{scrollbar-width:thin;scrollbar-color:var(--scroll-thumb) transparent}
+.tableWrap::-webkit-scrollbar,.drawerBody::-webkit-scrollbar{height:8px;width:8px}
+.tableWrap::-webkit-scrollbar-track,.drawerBody::-webkit-scrollbar-track{background:transparent}
+.tableWrap::-webkit-scrollbar-thumb,.drawerBody::-webkit-scrollbar-thumb{background:var(--scroll-thumb);border-radius:999px}
+.tableWrap::-webkit-scrollbar-thumb:hover,.drawerBody::-webkit-scrollbar-thumb:hover{background:var(--scroll-thumb-hover)}
