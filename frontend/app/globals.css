@@ -445,12 +445,13 @@ tbody tr{transition:background .12s} tbody tr:hover{background:var(--surface-2)}
   .kanban{scroll-snap-type:x mandatory;margin:0 -16px;padding:0 16px 14px;scroll-padding-left:16px;gap:12px}
   .column{width:min(84vw,340px);flex:0 0 min(84vw,340px);scroll-snap-align:center;max-height:max(380px,calc(100dvh - 280px))}
   .jobCard{cursor:default}
-  .bottomNav{display:grid;grid-template-columns:repeat(4,1fr);position:fixed;left:12px;right:12px;
+  .bottomNav{display:grid;grid-template-columns:repeat(5,1fr);position:fixed;left:12px;right:12px;
     bottom:calc(12px + env(safe-area-inset-bottom));z-index:50;
     background:var(--frost);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);
     border:1px solid var(--border);border-radius:18px;padding:6px;box-shadow:var(--shadow-float)}
   .bottomNav button{display:flex;flex-direction:column;align-items:center;gap:3px;border:0;background:none;
-    color:var(--muted);font-size:11px;font-weight:600;padding:8px 2px;border-radius:13px;cursor:pointer;min-height:52px}
+    color:var(--muted);font-size:10.5px;font-weight:600;padding:8px 1px;border-radius:13px;cursor:pointer;min-height:52px;min-width:0}
+  .bottomNav button span{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
   .bottomNav button.active{background:var(--accent-soft);color:var(--accent)}
   .drawer{width:100vw;height:94dvh;margin-top:auto;border-radius:20px 20px 0 0;animation:sheetUp .22s ease}
   .scrim{align-items:flex-end}
@@ -494,3 +495,91 @@ html,body{overflow-x:clip}
 .syncBanner p{margin:3px 0 0;color:var(--text-2);font-size:13px;max-width:720px}
 .syncBanner .btn{flex:none}
 @media (max-width:640px){.syncBanner{align-items:flex-start;flex-direction:column}.syncBanner .btn{width:100%}}
+
+/* Phase 4 — Settings: connected AI agents & tokens */
+.breakAll{overflow-wrap:anywhere;word-break:break-word}
+.settingsPanel{max-width:980px}
+.settingsPanel .emptyState{margin-top:0;padding:28px 18px}
+.settingsHead{display:flex;gap:14px;align-items:flex-start;margin-bottom:6px}
+.settingsHead .emptyMark{margin:0;flex:none}
+.settingsHead .sub{max-width:720px}
+.settingsSubhead{margin:24px 0 12px;font-size:14px}
+.patForm{display:grid;grid-template-columns:minmax(200px,1fr) minmax(240px,1.2fr) auto;gap:14px;align-items:end}
+.patLabelField{min-width:0}
+.scopeFieldset{border:1px solid var(--border);border-radius:var(--r-ctl);margin:0;padding:10px 12px;
+  display:flex;flex-direction:column;gap:9px;min-width:0}
+.scopeFieldset legend{font-size:12px;font-weight:650;color:var(--muted);padding:0 5px;
+  text-transform:uppercase;letter-spacing:.05em}
+.checkRow{display:flex;flex-direction:row;align-items:flex-start;gap:10px;cursor:pointer;font-weight:500}
+.checkRow input[type="checkbox"]{width:18px;height:18px;min-height:18px;flex:none;margin:1px 0 0;
+  accent-color:var(--accent);cursor:pointer}
+.checkRow input[type="checkbox"]:disabled{cursor:default}
+.checkRow b{display:block;color:var(--text);font-size:13.5px}
+.checkRow small{display:block;color:var(--muted);font-size:11.5px;margin-top:1px}
+.patCreateBtn{align-self:end}
+.tokenOnce{margin-top:16px;background:#FFFBEB;border:1px solid #FDE68A;border-radius:var(--r-col);padding:16px}
+html[data-theme="dark"] .tokenOnce{background:#2A1D05;border-color:#713F12}
+.tokenOnce p{margin:6px 0 12px;color:var(--text-2);font-size:13px;max-width:760px}
+.tokenOnceRow{display:flex;gap:8px;align-items:stretch;flex-wrap:wrap}
+.tokenValue{flex:1 1 280px;min-width:0;background:var(--surface);border:1px solid var(--border);
+  border-radius:var(--r-ctl);padding:10px 12px;overflow-wrap:anywhere;word-break:break-all;
+  font-size:13px;line-height:1.5;user-select:all}
+.agentList{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:10px}
+.agentRow{display:flex;align-items:flex-start;gap:14px;border:1px solid var(--border);
+  border-radius:var(--r-card);padding:14px 16px;background:var(--surface)}
+.agentMain{flex:1;min-width:0;display:flex;flex-direction:column;gap:5px;align-items:flex-start}
+.agentMain b{overflow-wrap:anywhere}
+.agentMain small{color:var(--muted);font-size:12.5px}
+.agentId{color:var(--muted);font-size:12px;overflow-wrap:anywhere;word-break:break-all}
+.redirectList{display:flex;flex-wrap:wrap;gap:4px 10px}
+.redirectList .mono{overflow-wrap:anywhere;word-break:break-all}
+.agentRow .btn,.agentRow .pill{flex:none;margin-top:2px}
+.configIntro{max-width:820px;margin-bottom:14px}
+.configToggle{margin-bottom:16px;flex-wrap:wrap}
+.snippetGrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(300px,100%),1fr));gap:14px}
+.snippetCard{border:1px solid var(--border);border-radius:var(--r-card);padding:14px;
+  display:flex;flex-direction:column;gap:11px;min-width:0;background:var(--surface)}
+.snippetHead{display:flex;align-items:flex-start;justify-content:space-between;gap:10px}
+.snippetHead small{display:block;color:var(--muted);font-size:12px;margin-top:2px;overflow-wrap:anywhere}
+.snippetHead .btn{flex:none}
+.snippetCode{margin:0;background:var(--surface-2);border:1px solid var(--border);
+  border-radius:var(--r-ctl);padding:12px;font-size:12px;line-height:1.55;
+  overflow-x:auto;max-width:100%;white-space:pre}
+@media (max-width:860px){
+  .patForm{grid-template-columns:1fr}
+  .patCreateBtn{width:100%}
+}
+@media (max-width:560px){
+  .settingsPanel{padding:16px}
+  .settingsHead{gap:10px}
+  .agentRow{flex-wrap:wrap}
+  .agentRow .btn{margin-left:auto}
+  .tokenOnceRow .btn{flex:1}
+  .configToggle{display:flex;width:100%}
+  .configToggle button{flex:1}
+}
+
+/* Phase 4 — OAuth consent */
+.consentShell{min-height:100dvh;display:flex;align-items:center;justify-content:center;padding:28px 16px}
+.consentCard{width:min(520px,100%);background:var(--surface);border:1px solid var(--border);
+  border-radius:16px;padding:30px;box-shadow:var(--shadow-card);display:flex;flex-direction:column;gap:20px}
+.consentCard h1{font-size:22px;margin-top:2px}
+.consentIntro{margin:8px 0 0;line-height:1.55}
+.consentIntro b{color:var(--text)}
+.consentSubhead{font-size:13px;text-transform:uppercase;letter-spacing:.05em;color:var(--muted);margin:20px 0 10px}
+.scopeList{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:10px}
+.scopeList li{display:flex;gap:11px;align-items:flex-start;background:var(--accent-soft);
+  border:1px solid var(--border);border-radius:var(--r-ctl);padding:12px 14px;color:var(--accent)}
+.scopeList b{display:block;color:var(--text);font-size:14px}
+.scopeList small{display:block;color:var(--muted);font-size:11.5px;margin-top:1px}
+.consentMeta{margin:18px 0 0;display:flex;flex-direction:column;gap:12px}
+.consentMeta dt{font-size:11.5px;font-weight:650;text-transform:uppercase;letter-spacing:.05em;color:var(--muted)}
+.consentMeta dd{margin:3px 0 0;font-size:13px;color:var(--text-2)}
+.consentActions{display:flex;gap:10px;margin-top:22px}
+.consentActions .btn{flex:1;min-height:44px}
+.consentFoot{margin-top:12px;text-align:center}
+@media (max-width:560px){
+  .consentShell{align-items:flex-start;padding:16px 12px calc(24px + env(safe-area-inset-bottom,0px))}
+  .consentCard{padding:22px 18px}
+  .consentActions{flex-direction:column-reverse}
+}

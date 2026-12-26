@@ -10,6 +10,27 @@ export interface Note { id:number; application_id:number; body:string; created_a
 export interface Stats { total_jobs:number; total_companies:number; total_applications:number; by_status:Record<string,number>; upcoming_deadlines_7d:number; overdue_deadlines:number; employer_deadlines_due_soon:number; employer_deadlines_overdue:number; follow_ups_due_soon:number; follow_ups_overdue:number; timezone:string; active_applications:number; closed_applications:number }
 export interface Page<T> { items:T[]; total:number; skip:number; limit:number }
 
+/* Phase 4 — Connected AI agents (PATs + OAuth remote MCP) */
+export type Scope = "tracker:read" | "tracker:write";
+export const SCOPE_LABELS: Record<string, string> = {
+  "tracker:read": "Read your job pipeline",
+  "tracker:write": "Add & edit applications/notes",
+};
+export const MCP_URL = `${API_URL}/mcp`;
+export interface PersonalAccessToken {
+  id:number; label:string; token_prefix:string; scopes:string[];
+  created_at:string; expires_at:string|null; revoked_at:string|null; last_used_at:string|null;
+}
+export interface CreatedPersonalAccessToken extends PersonalAccessToken { token:string }
+export interface OAuthClient {
+  client_id:string; client_name:string; redirect_uris:string[]; scopes:string[];
+  created_at:string; last_used_at:string|null; revoked_at:string|null;
+}
+export interface AuthorizeRequest {
+  request_id:string; client_id:string; client_name:string; redirect_uri:string;
+  scopes:string[]; resource:string|null; expires_at:string|null;
+}
+
 export class ApiError extends Error {
   status: number;
   constructor(message: string, status: number) { super(message); this.name = "ApiError"; this.status = status; }

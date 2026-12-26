@@ -7,7 +7,7 @@ LIMIT=int(os.getenv("AUTH_RATE_LIMIT","20")); WINDOW=int(os.getenv("AUTH_RATE_WI
 _hits=defaultdict(deque)
 class AuthRateLimitMiddleware(BaseHTTPMiddleware):
  async def dispatch(self,request:Request,call_next):
-  if request.url.path in {"/auth/login","/auth/register","/auth/token"}:
+  if request.url.path in {"/auth/login","/auth/register","/auth/token","/oauth/token","/oauth/register","/oauth/revoke"}:
    key=(request.client.host if request.client else "unknown",request.url.path); now=time.monotonic(); q=_hits[key]
    while q and q[0]<=now-WINDOW:q.popleft()
    if len(q)>=LIMIT:return JSONResponse({"detail":"Too many auth attempts, try again later"},status_code=429,headers={"Retry-After":str(WINDOW)})

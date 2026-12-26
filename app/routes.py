@@ -44,6 +44,7 @@ from app.schemas import (
     UserPatch,
     WorkMode,
 )
+from app.services import tracker_service as svc
 from app.security import (
     create_access_token,
     create_personal_access_token,
@@ -64,19 +65,12 @@ def _page(items, total, skip, limit):
     return {"items": items, "total": total, "skip": skip, "limit": limit}
 
 
-def _user_zone(user: User) -> ZoneInfo:
-    try:
-        return ZoneInfo(user.timezone or "Asia/Dhaka")
-    except (ZoneInfoNotFoundError, ValueError):
-        return ZoneInfo("Asia/Dhaka")
+def _user_zone(user: User):
+    return svc.user_zone(user)
 
 
 def today_for_user(user: User, now: datetime | None = None) -> date:
-    """Calendar date in the user's stored timezone (UTC instant -> local date)."""
-    instant = now or datetime.now(timezone.utc)
-    if instant.tzinfo is None:
-        instant = instant.replace(tzinfo=timezone.utc)
-    return instant.astimezone(_user_zone(user)).date()
+    return svc.today_for_user(user, now)
 
 
 def _tag_filter(db: Session, tag: str):
@@ -89,23 +83,18 @@ def _tag_filter(db: Session, tag: str):
 
 
 def _record_event(db, user, application_id, event_type, summary, from_stage=None, to_stage=None):
-    event = ApplicationEvent(user_id=user.id, application_id=application_id, event_type=event_type,
-                             from_stage=from_stage, to_stage=to_stage, summary=summary[:1000])
-    db.add(event)
-    return event
+    return svc.record_event(db, user, application_id, event_type, summary, from_stage, to_stage)
 
 
 def _record_audit(db, context, action, resource_type, resource_id=None, outcome="success"):
-    audit = AuditLog(
-        user_id=context.user.id,
-        actor_type="mcp_pat" if context.auth_type == "pat" else "web_jwt",
-        token_id=context.token_id if context.auth_type == "pat" else None,
-        token_label=context.token_label if context.auth_type == "pat" else None,
-        action=action, resource_type=resource_type,
-        resource_id=None if resource_id is None else str(resource_id), outcome=outcome,
-    )
-    db.add(audit)
-    return audit
+    return svc.record_audit(db, svc.Actor.from_auth_context(context), action, resource_type, resource_id, outcome)
+
+
+def _service_call(fn, *args, **kwargs):
+    try:
+        return fn(*args, **kwargs)
+    except svc.ServiceError as exc:
+        raise HTTPException(exc.status_code, exc.detail)
 
 
 def _normalize(value: str | None) -> str:
@@ -306,10 +295,7 @@ def list_companies(
 
 
 def _get_company(db: Session, company_id: int, user: User) -> Company:
-    company = db.scalar(select(Company).where(Company.id == company_id, Company.user_id == user.id))
-    if company is None:
-        raise HTTPException(404, "Company not found")
-    return company
+    return _service_call(svc.get_company, db, company_id, user)
 
 
 @companies_router.get("/{company_id}", response_model=CompanyOut)
@@ -352,14 +338,7 @@ def delete_company(
 
 # ---------------------------------------------------------------- jobs
 def _own_job(db: Session, job_id: int, user: User) -> Job:
-    job = db.scalar(
-        select(Job)
-        .options(joinedload(Job.company))
-        .where(Job.id == job_id, Job.user_id == user.id)
-    )
-    if job is None:
-        raise HTTPException(404, "Job not found")
-    return job
+    return _service_call(svc.own_job, db, job_id, user)
 
 
 @jobs_router.post("", response_model=JobOut, status_code=201)
@@ -388,122 +367,11 @@ def quick_add_application(
     db: Session = Depends(get_db),
     context: AuthContext = Depends(get_auth_context),
 ):
-    """Atomically create company/job/application/note/event/audit.
-
-    PAT callers must send Idempotency-Key. A replay with the same key and
-    payload returns the stored response; a different payload is a 409.
-    Possible duplicates are warnings only, never a hard block.
-    """
-    user = context.user
-    key = (idempotency_key or "").strip() or None
-    if context.auth_type == "pat" and not key:
-        raise HTTPException(400, "Idempotency-Key header is required for PAT writes")
-    canonical = json.dumps(data.model_dump(mode="json"), sort_keys=True, separators=(",", ":"))
-    payload_hash = hashlib.sha256(canonical.encode()).hexdigest()
-    operation = "quick_add_application"
-    if key:
-        existing = db.scalar(select(IdempotencyKey).where(
-            IdempotencyKey.user_id == user.id,
-            IdempotencyKey.operation == operation,
-            IdempotencyKey.key == key,
-        ))
-        if existing is not None:
-            if existing.payload_hash != payload_hash:
-                raise HTTPException(409, "idempotency_key_reused_with_different_payload")
-            body = dict(existing.response_body)
-            body["idempotent_replay"] = True
-            return JSONResponse(status_code=existing.status_code, content=body)
-    try:
-        # Possible-duplicate scan (warning only).
-        candidates = db.scalars(
-            select(Job).options(joinedload(Job.company), joinedload(Job.application))
-            .where(Job.user_id == user.id).order_by(Job.id.desc()).limit(200)
-        ).unique().all()
-        duplicates = []
-        wanted_company = _normalize(data.company_name)
-        wanted_title = _normalize(data.role_title)
-        for candidate in candidates:
-            same_url = bool(data.job_url and candidate.source_url and data.job_url.strip() == candidate.source_url.strip())
-            same_company = bool(candidate.company and _normalize(candidate.company.name) == wanted_company)
-            title = _normalize(candidate.title)
-            similar_title = title == wanted_title or (
-                bool(title and wanted_title) and SequenceMatcher(None, title, wanted_title).ratio() >= 0.82
-            )
-            if same_url or (same_company and similar_title):
-                duplicates.append({
-                    "job_id": candidate.id,
-                    "application_id": candidate.application.id if candidate.application else None,
-                    "title": candidate.title,
-                    "company_name": candidate.company.name if candidate.company else None,
-                    "source_url": candidate.source_url,
-                    "stage": candidate.application.status if candidate.application else None,
-                    "match_reason": "same_url" if same_url else "same_company_similar_title",
-                })
-            if len(duplicates) >= 10:
-                break
-
-        companies = db.scalars(select(Company).where(Company.user_id == user.id).order_by(Company.id.asc())).all()
-        company = next((c for c in companies if _normalize(c.name) == wanted_company and (not data.location or _normalize(c.location) == _normalize(data.location))), None)
-        if company is None:
-            company = next((c for c in companies if _normalize(c.name) == wanted_company), None)
-        if company is None:
-            company = Company(user_id=user.id, name=data.company_name, location=data.location)
-            db.add(company)
-            db.flush()
-        job = Job(
-            user_id=user.id, company_id=company.id, title=data.role_title,
-            location=data.location, salary_min=data.salary_min, salary_max=data.salary_max,
-            source_url=data.job_url, deadline=data.job_deadline,
-            work_mode=data.work_mode.value if data.work_mode else None,
-            tags=data.tags, currency=data.currency, description=data.description,
-        )
-        db.add(job)
-        db.flush()
-        applied_date = data.applied_date
-        if applied_date is None and data.stage.value in {"applied", "screening", "interview", "offer", "accepted"}:
-            applied_date = today_for_user(user)
-        application = Application(job_id=job.id, status=data.stage.value, applied_at=applied_date,
-                                  follow_up_due_at=data.follow_up_due_at, next_step=data.next_step)
-        db.add(application)
-        db.flush()
-        note = None
-        if data.initial_note:
-            note = Note(application_id=application.id, body=data.initial_note)
-            db.add(note)
-            db.flush()
-        _record_event(db, user, application.id, "created",
-                      f"Application created at stage {data.stage.value}", to_stage=data.stage.value)
-        _record_audit(db, context, operation, "application", application.id)
-        body = {
-            "company_id": company.id, "company_name": company.name, "job_id": job.id,
-            "application_id": application.id, "note_id": note.id if note else None,
-            "stage": data.stage.value,
-            "applied_date": applied_date.isoformat() if applied_date else None,
-            "possible_duplicates": duplicates, "idempotent_replay": False,
-        }
-        if key:
-            db.add(IdempotencyKey(user_id=user.id, key=key, operation=operation,
-                                  payload_hash=payload_hash, status_code=201, response_body=body))
-        db.commit()
-        return JSONResponse(status_code=201, content=body)
-    except HTTPException:
-        db.rollback()
-        raise
-    except IntegrityError:
-        db.rollback()
-        if key:
-            existing = db.scalar(select(IdempotencyKey).where(
-                IdempotencyKey.user_id == user.id, IdempotencyKey.operation == operation,
-                IdempotencyKey.key == key))
-            if existing is not None:
-                if existing.payload_hash != payload_hash:
-                    raise HTTPException(409, "idempotency_key_reused_with_different_payload")
-                body = dict(existing.response_body); body["idempotent_replay"] = True
-                return JSONResponse(status_code=existing.status_code, content=body)
-        raise HTTPException(409, "Quick-add conflicted with an existing record")
-    except Exception:
-        db.rollback()
-        raise
+    """Thin wrapper: shared service does the atomic transaction."""
+    actor = svc.Actor.from_auth_context(context)
+    result = _service_call(svc.quick_add_application, db, context.user, data, idempotency_key, actor)
+    status_code = result.pop("_status_code", 201)
+    return JSONResponse(status_code=status_code, content=result)
 
 @jobs_router.get("", response_model=Page[JobOut])
 def list_jobs(
@@ -578,30 +446,8 @@ def patch_job(
     db: Session = Depends(get_db),
     context: AuthContext = Depends(get_auth_context),
 ):
-    user = context.user
-    job = _own_job(db, job_id, user)
-    updates = data.model_dump(exclude_unset=True)
-    if updates.get("company_id") is not None:
-        _get_company(db, updates["company_id"], user)
-    if updates.get("work_mode") is not None:
-        updates["work_mode"] = updates["work_mode"].value
-    if updates.get("tags") is None and "tags" in updates:
-        updates["tags"] = []
-    for key, value in updates.items():
-        setattr(job, key, value)
-    if job.currency is None and (
-        job.salary_min is not None or job.salary_max is not None
-    ):
-        job.currency = "BDT"
-    if (
-        job.salary_min is not None
-        and job.salary_max is not None
-        and job.salary_max < job.salary_min
-    ):
-        raise HTTPException(422, "salary_max must be >= salary_min")
-    _record_audit(db, context, "update_job_details", "job", job.id)
-    db.commit()
-    return _own_job(db, job_id, user)
+    actor = svc.Actor.from_auth_context(context)
+    return _service_call(svc.update_job_details, db, context.user, job_id, data, actor)
 
 
 @jobs_router.delete("/{job_id}", status_code=204)
@@ -616,15 +462,7 @@ def delete_job(
 
 # ---------------------------------------------------------------- applications
 def _own_application(db: Session, application_id: int, user: User) -> Application:
-    application = db.scalar(
-        select(Application)
-        .options(joinedload(Application.job).joinedload(Job.company))
-        .join(Job, Application.job_id == Job.id)
-        .where(Application.id == application_id, Job.user_id == user.id)
-    )
-    if application is None:
-        raise HTTPException(404, "Application not found")
-    return application
+    return _service_call(svc.own_application, db, application_id, user)
 
 
 @applications_router.post("", response_model=ApplicationOut, status_code=201)
@@ -668,42 +506,14 @@ def list_applications(
     db: Session = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
-    stmt = (
-        select(Application)
-        .options(joinedload(Application.job).joinedload(Job.company))
-        .join(Job, Application.job_id == Job.id)
-        .where(Job.user_id == user.id)
+    result = _service_call(
+        svc.search_applications, db, user, query=q, company=company,
+        stage=status_filter.value if status_filter else None,
+        work_mode=work_mode.value if work_mode else None, tag=tag,
+        follow_up_from=follow_up_from, follow_up_to=follow_up_to,
+        sort=sort, limit=limit, offset=skip,
     )
-    if status_filter is not None:
-        stmt = stmt.where(Application.status == status_filter.value)
-    if q or company:
-        stmt = stmt.outerjoin(Company, Job.company_id == Company.id)
-    if q:
-        like = f"%{q}%"
-        stmt = stmt.where(or_(Job.title.ilike(like), Company.name.ilike(like)))
-    if company:
-        stmt = stmt.where(Company.name.ilike(f"%{company}%"))
-    if work_mode is not None:
-        stmt = stmt.where(Job.work_mode == work_mode.value)
-    if tag:
-        stmt = stmt.where(_tag_filter(db, tag))
-    if follow_up_from is not None:
-        stmt = stmt.where(Application.follow_up_due_at >= follow_up_from)
-    if follow_up_to is not None:
-        stmt = stmt.where(Application.follow_up_due_at <= follow_up_to)
-    total = db.scalar(
-        select(func.count()).select_from(stmt.order_by(None).subquery())
-    )
-    if sort == "follow_up":
-        order = (Application.follow_up_due_at.asc(), Application.id.asc())
-    elif sort == "deadline":
-        order = (Job.deadline.asc(), Application.id.asc())
-    else:
-        order = (Application.id.desc(),)
-    items = db.scalars(
-        stmt.order_by(*order).offset(skip).limit(limit)
-    ).unique().all()
-    return _page(items, total, skip, limit)
+    return _page(result["items"], result["total"], skip, limit)
 
 
 @applications_router.get("/{application_id}", response_model=ApplicationOut)
@@ -740,39 +550,8 @@ def patch_application(
     db: Session = Depends(get_db),
     context: AuthContext = Depends(get_auth_context),
 ):
-    user = context.user
-    if db.bind is not None and db.bind.dialect.name == "postgresql":
-        # Serialize concurrent stage changes on the application row.
-        db.scalar(select(Application.id).where(Application.id == application_id).with_for_update())
-    application = _own_application(db, application_id, user)
-    from_stage = application.status
-    old_follow_up = application.follow_up_due_at
-    old_next_step = application.next_step
-    updates = data.model_dump(exclude_unset=True)
-    reason = updates.pop("reason", None)
-    entering_applied = updates.get("status") == ApplicationStatus.applied
-    if "status" in updates and updates["status"] is not None:
-        updates["status"] = updates["status"].value
-    for key, value in updates.items():
-        setattr(application, key, value)
-    if entering_applied and application.applied_at is None:
-        application.applied_at = today_for_user(user)
-    if application.status != from_stage:
-        summary = f"Stage changed from {from_stage} to {application.status}"
-        if reason:
-            summary += f": {reason}"
-        _record_event(db, user, application.id, "stage_changed", summary,
-                      from_stage=from_stage, to_stage=application.status)
-        action = "move_application_stage"
-    elif application.follow_up_due_at != old_follow_up or application.next_step != old_next_step:
-        _record_event(db, user, application.id, "follow_up_set",
-                      "Follow-up updated", from_stage=from_stage, to_stage=application.status)
-        action = "set_follow_up"
-    else:
-        action = "update_application"
-    _record_audit(db, context, action, "application", application.id)
-    db.commit()
-    return _own_application(db, application_id, user)
+    actor = svc.Actor.from_auth_context(context)
+    return _service_call(svc.patch_application_rest, db, context.user, application_id, data, actor)
 
 
 @applications_router.delete("/{application_id}", status_code=204)
@@ -795,17 +574,8 @@ def create_note(
     db: Session = Depends(get_db),
     context: AuthContext = Depends(get_auth_context),
 ):
-    user = context.user
-    application = _own_application(db, application_id, user)
-    note = Note(application_id=application_id, body=data.body)
-    db.add(note)
-    db.flush()
-    _record_event(db, user, application_id, "note_added", "Note added",
-                  from_stage=application.status, to_stage=application.status)
-    _record_audit(db, context, "add_application_note", "note", note.id)
-    db.commit()
-    db.refresh(note)
-    return note
+    actor = svc.Actor.from_auth_context(context)
+    return _service_call(svc.add_application_note, db, context.user, application_id, data.body, actor)
 
 
 @applications_router.get("/{application_id}/notes", response_model=Page[NoteOut])
@@ -866,68 +636,4 @@ def delete_note(
 def stats(
     db: Session = Depends(get_db), user: User = Depends(get_current_user)
 ):
-    total_jobs = db.scalar(
-        select(func.count()).select_from(Job).where(Job.user_id == user.id)
-    )
-    total_companies = db.scalar(select(func.count()).select_from(Company).where(Company.user_id == user.id))
-    rows = db.execute(
-        select(Application.status, func.count())
-        .join(Job, Application.job_id == Job.id)
-        .where(Job.user_id == user.id)
-        .group_by(Application.status)
-    ).all()
-    by_status = {s: 0 for s in APPLICATION_STATUSES}
-    for status_name, count in rows:
-        by_status[status_name] = count
-    today = today_for_user(user)
-    upcoming = db.scalar(
-        select(func.count())
-        .select_from(Job)
-        .where(
-            Job.user_id == user.id,
-            Job.deadline >= today,
-            Job.deadline <= today + timedelta(days=7),
-        )
-    )
-    overdue = db.scalar(
-        select(func.count())
-        .select_from(Job)
-        .where(Job.user_id == user.id, Job.deadline < today)
-    )
-    follow_soon = db.scalar(
-        select(func.count())
-        .select_from(Application)
-        .join(Job, Application.job_id == Job.id)
-        .where(
-            Job.user_id == user.id,
-            Application.status.not_in(["rejected", "accepted"]),
-            Application.follow_up_due_at >= today,
-            Application.follow_up_due_at <= today + timedelta(days=7),
-        )
-    )
-    follow_overdue = db.scalar(
-        select(func.count())
-        .select_from(Application)
-        .join(Job, Application.job_id == Job.id)
-        .where(
-            Job.user_id == user.id,
-            Application.status.not_in(["rejected", "accepted"]),
-            Application.follow_up_due_at < today,
-        )
-    )
-    closed = by_status["rejected"] + by_status["accepted"]
-    return {
-        "total_jobs": total_jobs,
-        "total_companies": total_companies,
-        "total_applications": sum(by_status.values()),
-        "by_status": by_status,
-        "upcoming_deadlines_7d": upcoming,
-        "overdue_deadlines": overdue,
-        "employer_deadlines_due_soon": upcoming,
-        "employer_deadlines_overdue": overdue,
-        "follow_ups_due_soon": follow_soon,
-        "follow_ups_overdue": follow_overdue,
-        "timezone": user.timezone or "Asia/Dhaka",
-        "active_applications": sum(by_status.values()) - closed,
-        "closed_applications": closed,
-    }
+    return svc.get_pipeline_summary(db, user)

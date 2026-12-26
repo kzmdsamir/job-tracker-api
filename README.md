@@ -10,7 +10,7 @@ Stack: Python, FastAPI, PostgreSQL, SQLAlchemy, Pydantic, JWT, Docker, pytest, N
 | Service | URL |
 |---|---|
 | Frontend dashboard (Vercel) | https://job-tracker-api-two.vercel.app |
-| Backend API (Render, v0.9.0 after Phase 2 migration+redeploy) | https://job-tracker-api-n9h5.onrender.com |
+| Backend API + remote MCP (Render, v0.11.0) | https://job-tracker-api-n9h5.onrender.com |
 | API docs (Swagger) | https://job-tracker-api-n9h5.onrender.com/docs |
 | Health | https://job-tracker-api-n9h5.onrender.com/health |
 | DB health | https://job-tracker-api-n9h5.onrender.com/health/db |
@@ -43,7 +43,7 @@ pytest -q
 ```
 
 ## Architecture
-Next.js dashboard (Vercel) -> FastAPI REST API (Render) -> PostgreSQL (Supabase pooler). JWT Bearer auth, PBKDF2 password hashing, SQLAlchemy ORM, Pydantic validation, per-user isolation for companies/jobs/applications/notes, in-memory auth rate limit (20/min/IP, env-tunable; single-instance only), CORS for localhost + Vercel.
+Next.js dashboard (Vercel) -> FastAPI REST API (Render) -> PostgreSQL (Supabase pooler). JWT Bearer auth, PBKDF2 password hashing, SQLAlchemy ORM, Pydantic validation, per-user isolation for companies/jobs/applications/notes, in-memory auth rate limit (20/min/IP, env-tunable; single-instance only), exact-origin CORS (frontend + localhost; no wildcard).
 
 ## Features
 Register/login, companies/jobs/applications/notes CRUD, search/filter/pagination, pipeline stats, deadline window, Swagger docs, health + DB health, Docker/compose files (build/run untested in build env).
@@ -196,3 +196,33 @@ and no Streamable HTTP/OAuth. Write timeouts return
 **Deploy order: run
 `migrations/2026-12-26_phase3_writes_events_audit.sql` in Supabase
 first, then redeploy Render v0.10.0.**
+
+## Phase 4 remote MCP + OAuth 2.1 (v0.11.0)
+
+Cloud/mobile AI hosts can connect directly to the Streamable HTTP MCP
+endpoint at `https://job-tracker-api-n9h5.onrender.com/mcp` — no local
+Python process needed. The same 10 workflow tools as local stdio are
+exposed (no delete/archive tools), backed by the shared service layer in
+`app/services/tracker_service.py` that REST routes also call.
+
+Authorization is OAuth 2.1 authorization code + PKCE (S256 required)
+with an explicit consent screen in the frontend
+(`/oauth/consent`), dynamic client registration
+(`POST /oauth/register`), RFC 9728 protected-resource metadata
+(`/.well-known/oauth-protected-resource/mcp`), short-lived
+audience-bound access tokens, rotating refresh tokens with reuse
+detection, and immediate revocation from
+**Settings → Connected AI Agents & Tokens** (which also manages local
+PATs and shows copy-paste Cursor / Claude Desktop / OpenCode configs).
+PATs and web-login JWTs are rejected at `/mcp`; OAuth tokens are
+rejected on REST. Identity is derived per request from the verified
+token — no global user, no MCP session identity. `tracker:read` tokens
+get HTTP 403 plus a rejected audit entry on write tools.
+
+**Deploy order: run
+`migrations/2026-12-26_phase4_oauth_remote_mcp.sql` in Supabase first,
+then redeploy Render v0.11.0 and the Vercel frontend.** Optional env:
+`PUBLIC_BASE_URL`, `FRONTEND_BASE_URL`, `MCP_RESOURCE_URL`,
+`OAUTH_ISSUER_URL`, `MCP_ALLOWED_ORIGINS`, `MCP_ALLOWED_HOSTS`,
+`OAUTH_ACCESS_TOKEN_MINUTES` (5–60, default 30),
+`OAUTH_REFRESH_TOKEN_DAYS` (default 30).

@@ -4,7 +4,7 @@ from sqlalchemy import create_engine, func, select
 from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
 
-import app.routes as routes
+from app.services import tracker_service as routes
 from app.database import get_db
 from app.main import app
 from app.models import Application, ApplicationEvent, AuditLog, Base, Company, Job
@@ -133,7 +133,7 @@ def test_atomic_rollback_no_orphans(client, monkeypatch):
     def boom(*args, **kwargs):
         raise RuntimeError("forced failure")
 
-    monkeypatch.setattr(routes, "_record_audit", boom)
+    monkeypatch.setattr(routes, "record_audit", boom)
     r = client.post("/jobs/quick-add", json=PAYLOAD, headers={**headers, "Idempotency-Key": "boom"})
     assert r.status_code == 500
     assert counts() == {"companies": 0, "jobs": 0, "applications": 0, "events": 0, "audits": 0}

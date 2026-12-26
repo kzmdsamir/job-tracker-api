@@ -144,3 +144,14 @@ def check_database() -> dict:
         return {"database": "ok"}
     except Exception as exc:  # category only; never URL/password/message
         return {"database": "error", "detail": classify_db_error(exc)}
+
+
+def open_session():
+    """New session for non-FastAPI callers (remote MCP tools/verifier).
+
+    Reads the module-level SessionLocal dynamically so tests can point it at
+    their test engine. Returns None when no database is configured.
+    """
+    if SessionLocal is None:
+        return None
+    return SessionLocal()

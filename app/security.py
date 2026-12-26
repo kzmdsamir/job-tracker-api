@@ -68,9 +68,14 @@ def create_access_token(user_id: int, email: str) -> str:
 
 def decode_access_token(token: str) -> dict | None:
     try:
-        return jwt.decode(token, JWT_SECRET, algorithms=[JWT_ALGORITHM])
+        payload = jwt.decode(token, JWT_SECRET, algorithms=[JWT_ALGORITHM])
     except jwt.PyJWTError:
         return None
+    # OAuth MCP access tokens are audience-bound and must never work as a
+    # web-login session on the REST API.
+    if payload.get("token_use") or payload.get("aud") or payload.get("client_id"):
+        return None
+    return payload
 
 
 PAT_PREFIX = "jt_pat_"
@@ -83,3 +88,58 @@ def create_personal_access_token() -> str:
 
 def hash_personal_access_token(token: str) -> str:
     return hashlib.sha256(token.encode()).hexdigest()
+
+
+# ------------------------------------------------------------- OAuth 2.1
+def sha256_hex(value: str) -> str:
+    return hashlib.sha256(value.encode()).hexdigest()
+
+
+def create_oauth_access_token(
+    *, user_id: int, client_id: str, scopes: list[str], resource: str,
+    issuer: str, jti: str, expires_minutes: int,
+) -> tuple[str, datetime]:
+    """Short-lived MCP access token bound to one resource audience.
+
+    Distinct claims (iss/aud/client_id/scope/token_use) mean a web-login JWT
+    or a PAT can never be replayed at /mcp, and vice versa.
+    """
+    now = datetime.now(timezone.utc)
+    expires_at = now + timedelta(minutes=expires_minutes)
+    payload = {
+        "iss": issuer,
+        "aud": resource,
+        "sub": str(user_id),
+        "client_id": client_id,
+        "scope": " ".join(scopes),
+        "token_use": "mcp_oauth_access",
+        "jti": jti,
+        "iat": now,
+        "exp": expires_at,
+    }
+    return jwt.encode(payload, JWT_SECRET, algorithm=JWT_ALGORITHM), expires_at
+
+
+def decode_oauth_access_token(token: str, *, issuer: str, resource: str) -> dict | None:
+    try:
+        payload = jwt.decode(
+            token,
+            JWT_SECRET,
+            algorithms=[JWT_ALGORITHM],
+            issuer=issuer,
+            audience=resource,
+            options={"require": ["exp", "iat", "iss", "aud", "sub", "client_id", "jti"]},
+        )
+    except jwt.PyJWTError:
+        return None
+    if payload.get("token_use") != "mcp_oauth_access":
+        return None
+    return payload
+
+
+def verify_pkce_s256(code_verifier: str, code_challenge: str) -> bool:
+    if not code_verifier or not (43 <= len(code_verifier) <= 128):
+        return False
+    digest = hashlib.sha256(code_verifier.encode("ascii", "ignore")).digest()
+    computed = base64.urlsafe_b64encode(digest).rstrip(b"=").decode()
+    return hmac.compare_digest(computed, code_challenge)

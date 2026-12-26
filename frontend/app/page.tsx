@@ -11,20 +11,23 @@ import PipelineToolbar, { EMPTY_FILTERS, Filters } from "../components/PipelineT
 import JobCard from "../components/JobCard";
 import KanbanColumn from "../components/KanbanColumn";
 import AddJobDrawer, { EMPTY_JOB_FORM, JobFormState } from "../components/AddJobDrawer";
+import SettingsView from "../components/SettingsView";
 import {
   LEGACY_EXTRAS_SYNCED_KEY, executeLegacyExtrasSync, hasLegacyExtras,
   planLegacyExtrasSync, toApiWorkMode, toDisplayWorkMode,
 } from "../lib/extrasSync";
 
 type AuthResponse = { access_token: string; token_type: string; user: User };
-type View = "pipeline" | "jobs" | "companies" | "applications" | "analytics";
+type View = "pipeline" | "jobs" | "companies" | "applications" | "analytics" | "settings";
 const NAV: { id: View; label: string; icon: string }[] = [
   { id: "pipeline", label: "Pipeline", icon: icons.board },
   { id: "jobs", label: "Jobs", icon: icons.briefcase },
   { id: "companies", label: "Companies", icon: icons.building },
   { id: "applications", label: "Applications", icon: icons.send },
   { id: "analytics", label: "Analytics", icon: icons.chart },
+  { id: "settings", label: "Settings", icon: icons.settings },
 ];
+const BOTTOM_NAV = NAV.filter((n) => n.id !== "analytics");
 
 export default function Home() {
   const [token, setToken] = useState<string | null>(null);
@@ -1019,10 +1022,12 @@ export default function Home() {
             </section>
           </>
         )}
+
+        {view === "settings" && token && <SettingsView token={token} toast={toast} />}
       </main>
 
       <nav className="bottomNav" aria-label="Primary">
-        {NAV.slice(0, 4).map((n) => (
+        {BOTTOM_NAV.map((n) => (
           <button key={n.id} type="button" className={view === n.id ? "active" : ""} aria-current={view === n.id ? "page" : undefined} onClick={() => goView(n.id)}>
             <Icon d={n.icon} /><span>{n.label}</span>
           </button>

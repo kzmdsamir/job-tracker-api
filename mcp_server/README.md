@@ -1,4 +1,4 @@
-# Job Tracker MCP Server — Phases 1–3 (local stdio)
+# Job Tracker MCP Server — local stdio (Phases 1–3) + remote HTTP (Phase 4)
 
 Local-first `stdio` MCP server using the official Python MCP SDK v2
 (`mcp==2.4.1`, `MCPServer`). It has **no database access** and exposes
@@ -126,3 +126,18 @@ Replace `/absolute/path/to/job-tracker-api` and the PAT placeholder.
 - Render free tier may cold-start; the client uses a 35s timeout and
   bounded retries only for safe GET `502`/`503`/`504` responses, and
   for writes only with the exact same idempotency key.
+
+## Remote MCP (Phase 4, OAuth 2.1)
+
+Cloud/mobile hosts that support remote MCP + OAuth can connect directly:
+
+- URL: `https://job-tracker-api-n9h5.onrender.com/mcp`
+- Auth: OAuth 2.1 authorization code + PKCE; approve the consent screen
+  in the Job Tracker frontend. Scopes: `tracker:read` (read pipeline),
+  `tracker:write` (add & edit applications/notes).
+- Same 10 tools as local stdio; no delete/archive tools.
+- Manage/revoke connected clients and PATs in the frontend under
+  **Settings → Connected AI Agents & Tokens**, which also shows
+  copy-paste configs for Cursor, Claude Desktop, and OpenCode.
+- Local stdio below still works with a scoped PAT. PATs and web-login
+  tokens are not accepted at the remote endpoint.

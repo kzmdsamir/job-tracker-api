@@ -29,6 +29,8 @@ class AuthContext:
     scopes: list[str]
     token_id: int | None = None
     token_label: str | None = None
+    oauth_client_id: str | None = None
+    oauth_token_id: int | None = None
 
 
 def reset_pat_rate_limits() -> None:
@@ -101,7 +103,7 @@ def get_auth_context(
             raise _unauthorized("Personal access token expired or revoked")
         scopes = _parse_scopes(record.scopes)
         # PATs can never manage tokens, even with tracker:write.
-        if request.url.path.startswith("/auth/tokens"):
+        if request.url.path.startswith("/auth/tokens") or request.url.path.startswith("/oauth/clients") or "/oauth/authorize-requests" in request.url.path:
             raise HTTPException(403, "Personal access tokens cannot manage tokens")
         required = (
             "tracker:read"
