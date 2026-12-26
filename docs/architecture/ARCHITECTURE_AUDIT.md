@@ -44,7 +44,7 @@ Verification taxonomy (verbatim): `VERIFIED IMPLEMENTED`, `PARTIALLY IMPLEMENTED
 - **Recommended practical fix:** Atomic conditional updates/locking
 
 ## 7. No CI/IaC; tests SQLite create_all, migrations untested
-**Status (v0.13.0): CI CLOSED in repo** — GitHub Actions backend PostgreSQL/MCP/frontend; first hosted run still to verify. IaC absent.
+**Status (v0.13.0): CI CLOSED** — GitHub Actions backend PostgreSQL/MCP/frontend; run 2 succeeded. IaC absent.
 - **Evidence:** `pytest.ini; tests/`
 - **Severity:** Medium
 - **Why it matters / scenario:** Postgres/JSONB drift ships unseen
@@ -85,5 +85,5 @@ Verification taxonomy (verbatim): `VERIFIED IMPLEMENTED`, `PARTIALLY IMPLEMENTED
 Findings 3 (localStorage session), 8 (RLS policies), 10 (frontend
 pagination), 11 (prompt-injection residual risk), and 12 (analytics
 scale) were outside the surgical P0/P1 spec and remain open follow-ups.
-Production v0.13.0 requires the event-types migration, deploy, and live
-smoke before any `PRODUCTION VERIFIED` label.
+Production v0.13.0: event-types migration, deploy, live smoke, and
+CI run 2 all passed 2026-12-26 — `PRODUCTION VERIFIED`.

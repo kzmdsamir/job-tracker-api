@@ -32,5 +32,5 @@ Detail: [BACKEND_ARCHITECTURE.md](BACKEND_ARCHITECTURE.md), [AUTHENTICATION_SECU
 | OAuth atomic code/refresh claims | conditional UPDATEs + threaded race test | `VERIFIED IMPLEMENTED` |
 | Remote `/mcp` body cap + per-principal/IP rate limit | `McpWriteScopeGuard`, 413/429 tests | `VERIFIED IMPLEMENTED` |
 | stdio/remote parity | `GET /deadlines`, shared summary/error envelope, contract test | `VERIFIED IMPLEMENTED` |
-| CI | `.github/workflows/ci.yml` | `CONFIGURED BUT UNVERIFIED` until first GitHub run |
-| Production v0.13.0 | migration/deploy/live smoke by parent | `UNKNOWN / NEEDS VERIFICATION` |
+| CI | `.github/workflows/ci.yml`; Actions run 2 succeeded | `PRODUCTION VERIFIED` |
+| Production v0.13.0 | migration + deploy + live smoke passed 2026-12-26 | `PRODUCTION VERIFIED` |

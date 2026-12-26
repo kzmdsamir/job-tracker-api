@@ -310,7 +310,6 @@ archive/unarchive restore, revoke 401); see
   (`MCP_RATE_LIMIT`, default 120/minute, 429 + `Retry-After`).
 - Local stdio and remote MCP share summary/deadline shapes
   (`GET /deadlines`) and structured error envelopes.
-- Deploy order: run
-  `migrations/2026-12-26_hardening_event_types.sql` in Supabase first,
-  confirm Render has a strong `JWT_SECRET` and `APP_ENV=production`,
-  then deploy v0.13.0 and live-smoke before closing issue #11.
+- Production v0.13.0 verified 2026-12-26: event-types migration
+  applied, `APP_ENV=production`, live smoke passed, CI run 2 green,
+  issue #11 closed.

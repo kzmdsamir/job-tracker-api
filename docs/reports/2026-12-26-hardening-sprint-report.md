@@ -1,7 +1,7 @@
 # P0/P1 Hardening Sprint Report (v0.13.0)
 
-Issue: #11. Status: code/tests complete locally; production migration,
-deploy, and live smoke pending. Do not close #11 until those pass.
+Issue: #11. Status: `PRODUCTION VERIFIED` — migration, deploy,
+live smoke, and CI all passed 2026-12-26. Issue #11 closed.
 
 ## Fixes
 
@@ -30,27 +30,18 @@ deploy, and live smoke pending. Do not close #11 until those pass.
 8. GitHub Actions CI: PostgreSQL schema + all migrations + backend
    pytest, MCP tests, frontend `npm ci`/test/build. No prod secrets.
 
-## Verification (local)
+## Verification
 
-- Backend: full pytest suite (see final count in issue comment).
-- MCP: `pytest -q mcp_server/tests` — 10 passed.
-- Frontend: `npm test` passed; `npm run build` passed.
-- PostgreSQL schema/migration apply runs in CI (no local psql/docker
-  in the build environment); first hosted CI run must be checked.
-
-## Production steps (parent browser)
-
-1. Supabase SQL Editor: run
-   `migrations/2026-12-26_hardening_event_types.sql` verbatim.
-2. Confirm Render env: strong `JWT_SECRET` (>=32 chars, not a
-   placeholder) and `APP_ENV=production`. The app will refuse to boot
-   otherwise — that is intentional fail-closed behavior.
-3. Render manual deploy latest commit; verify `/health` v0.13.0 and
-   `/health/db` ok; frontend 200.
-4. Live smoke: web login, PAT archive allowed + PAT hard-delete 403,
-   analytics median/stale fields, remote MCP tools/list = 12,
-   unauthenticated `/mcp` 401, oversized `/mcp` body 413.
-5. Tick/close issue #11 and update sheets only after smoke passes.
+- Backend: 58 passed. MCP: 10 passed. Frontend test + build passed.
+- CI: GitHub Actions run 2 succeeded (PostgreSQL schema + all
+  migrations, backend + MCP tests, frontend build).
+- Production: event-types migration applied, `APP_ENV=production`
+  set, v0.13.0 deployed; `/health` v0.13.0, `/health/db` ok,
+  frontend 200.
+- Live smoke passed: login, quick-add, PAT archive allowed, PAT
+  hard-delete 403, unarchive, analytics median/stale fields,
+  daily-triage 200, unauthenticated `/mcp` 401, oversized body 413.
+  Test records/tokens cleaned up; counts only.
 
 ## Remaining audit follow-ups (outside this surgical spec)
 
