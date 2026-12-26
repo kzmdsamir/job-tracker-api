@@ -1,0 +1,100 @@
+name: CI
+
+"on":
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  backend:
+    name: Backend and MCP tests
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_DB: job_tracker_test
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d job_tracker_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      DATABASE_URL: postgresql://postgres:postgres@localhost:5432/job_tracker_test
+      SECRET_KEY: ci-test-secret-key-not-for-production
+      FRONTEND_ORIGINS: http://localhost:5173
+      APP_BASE_URL: http://localhost:8000
+      RESEND_API_KEY: ""
+      EMAIL_FROM: Job Tracker <onboarding@resend.dev>
+      ACCESS_TOKEN_EXPIRE_MINUTES: "60"
+      OAUTH_ISSUER: http://localhost:8000
+      OAUTH_RESOURCE: http://localhost:8000/mcp
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: |
+            requirements.txt
+            mcp_server/requirements.txt
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+          pip install -r mcp_server/requirements.txt
+
+      - name: Apply schema and migrations
+        env:
+          PGPASSWORD: postgres
+        run: |
+          psql -h localhost -U postgres -d job_tracker_test -v ON_ERROR_STOP=1 -f schema.sql
+          for migration in migrations/*.sql; do
+            echo "Applying ${migration}"
+            psql -h localhost -U postgres -d job_tracker_test -v ON_ERROR_STOP=1 -f "${migration}"
+          done
+
+      - name: Run backend tests
+        run: python -m pytest -q
+
+      - name: Run MCP tests
+        run: python -m pytest mcp_server/tests -q
+
+  frontend:
+    name: Frontend build
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Build frontend
+        run: npm run build
