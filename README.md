@@ -278,10 +278,9 @@ overdue/upcoming follow-ups (0–3 days), stale applications, the top 5
 Telegram / WhatsApp / email. Store the PAT only in the scheduler's
 secret store; a read-only PAT cannot mutate anything.
 
-**Deploy order: run
-`migrations/2026-12-26_phase5_archive_analytics.sql` in Supabase
-first, then redeploy Render v0.12.0 and the Vercel frontend.**
-Production verification (migration, health, live analytics/triage/
-resources/prompts smoke, Analytics light/dark) is pending at the time
-of this commit; see
+Production verified 2026-12-26: Supabase migration run, Render
+v0.12.0 + `/health/db` ok, live smoke passed (analytics `1/3`
+response on a 3-application throwaway cohort, daily triage,
+12 tools, 3 resources, 3 prompts, read-scope archive 403,
+archive/unarchive restore, revoke 401); see
 `docs/reports/2026-12-26-mcp-phase5-analytics-archive-report.md`.

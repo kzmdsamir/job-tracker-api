@@ -1,7 +1,6 @@
 # MCP Phase 5 — analytics, resources/prompts, soft-archive, daily triage
 
-Date: 2026-12-26. Status: implemented + tested locally; **production
-migration/deploy/live smoke pending** (parent browser step). Counts only
+Date: 2026-12-26. Status: **done in production v0.12.0, live smoke passed 2026-12-26**. Counts only
 in this report; no private data.
 
 ## What shipped in code (v0.12.0)
@@ -49,15 +48,24 @@ in this report; no private data.
   Local visual check (throwaway data): Analytics light + dark rendered
   correctly; mobile bottom nav = 4 items.
 
-## Production steps still pending (parent)
+## Production verification (2026-12-26)
 
-1. Supabase SQL Editor: run
-   `migrations/2026-12-26_phase5_archive_analytics.sql` verbatim
-   (run without RLS if prompted); verify `archived_at`/`archive_reason`.
-2. Render: Manual Deploy latest commit; verify `/health` v0.12.0,
-   `/health/db` ok.
-3. Live smoke: `get_pipeline_analytics`, `GET /analytics/daily-triage`
-   with a read PAT, resources/list + read all 3, prompts/list + get
-   all 3, read-scope archive 403, archive/unarchive a throwaway record,
-   Analytics view light/dark on the deployed frontend.
-4. Tick the Phase 5 issue boxes and close only after smoke passes.
+- Supabase migration `2026-12-26_phase5_archive_analytics.sql` run;
+  Render `/health` v0.12.0, `/health/db` ok; frontend HTTP 200,
+  deployed bundle contains Analytics/Show archived and dark-theme CSS
+  (light/dark visual check was done locally pre-deploy).
+- Live smoke (throwaway account, counts only, tokens/clients revoked,
+  script deleted): seeded 3 applications (1 screening, 1 stale,
+  1 fresh). `GET /analytics/overview` with read PAT: cohort 3,
+  response rate `1/3`, stale 1. `GET /analytics/daily-triage`:
+  upcoming deadlines 1, overdue follow-ups 1, stale 1,
+  recommended actions 3, markdown digest present.
+  Read-PAT archive attempt: 403.
+- Remote MCP OAuth read scope: tools/list 12 (no delete),
+  `get_pipeline_analytics` cohort 3, resources/list + read all 3,
+  prompts/list + get all 3 (`daily_triage` READ-ONLY, untrusted-text
+  guard present), read-scope `archive_application`: 403.
+- Write scope archive: cohort 3→2, archived 1, stale 1→0;
+  REST unarchive restored cohort 3, archived 0, stale 1.
+  Client revoke 204 ×2, subsequent MCP call 401, PAT revoked.
+- Issue #10 ticked and closed after this smoke.
