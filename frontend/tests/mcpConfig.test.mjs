@@ -60,7 +60,13 @@ assert.ok(css.includes(".settingsNav button.active{color:var(--accent);border-bo
 // ui-ux corrective pass (issue #17)
 assert.ok(css.includes(".column{width:312px;flex:0 0 312px"), "desktop columns 312px");
 assert.ok(css.includes(".cardMeta .chipLoc,.cardMeta .chipMode{background:transparent"), "location/mode de-cluttered");
-assert.ok(page.includes('aria-pressed={showArchived}') && !page.includes('type="checkbox" checked={showArchived}'), "archive pill toggle, no checkbox");
+// issue #19: Archived switch inside Filters panel, no standalone pill anywhere
+assert.ok(!page.includes("archivedToggle") && !css.includes(".archivedToggle"), "no standalone Archived pill");
+const toolbar=readFileSync(new URL("../components/PipelineToolbar.tsx",import.meta.url),"utf8");
+assert.ok(toolbar.includes('role="switch"') && toolbar.includes("Include archived jobs") && toolbar.includes("visibilityRow"), "visibility switch in filter panel");
+assert.ok(toolbar.includes("showArchivedFilter && showArchived ? 1 : 0"), "badge counts archived");
+assert.ok(toolbar.includes("setShowArchived?.(false)"), "reset clears archived");
+assert.ok((page.match(/showArchivedFilter/g)||[]).length===1, "archived filter Jobs only");
 assert.ok(page.includes('"pipeline", "jobs", "companies", "applications", "settings"'), "mobile nav incl Companies");
 assert.ok(css.includes("grid-template-columns:repeat(5,minmax(0,1fr))"), "5-item bottom nav");
 const analytics=readFileSync(new URL("../components/AnalyticsView.tsx",import.meta.url),"utf8");
