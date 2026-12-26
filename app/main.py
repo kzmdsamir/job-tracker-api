@@ -19,7 +19,7 @@ from app.routes import (
     stats_router,
 )
 
-VERSION = "0.13.0"
+VERSION = "0.13.0"  # x-release-please-version
 
 class _RemoteMcpMount:
     """Delegating mount: a fresh MCP/session-manager per app lifespan.
