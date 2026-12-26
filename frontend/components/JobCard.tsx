@@ -56,11 +56,12 @@ export default function JobCard({ app, actions, dragging, onDragStart, onDragEnd
       </div>
 
       {(job?.location || workMode || salary || tech.length > 0) && (
-        <div className="chipRow">
-          {job?.location && <span className="chip"><Icon d={icons.pin} size={11} />{job.location}</span>}
+        <div className="chipRow cardMeta">
+          {job?.location && <span className="chip chipLoc" title={job.location}><Icon d={icons.pin} size={11} />{job.location}</span>}
           {workMode && workMode.toLowerCase() !== (job?.location || "").toLowerCase() && <span className="chip">{workMode}</span>}
-          {tech.slice(0, 3).map((t) => <span className="chip tech" key={t}>{t}</span>)}
-          {tech.length > 3 && <span className="chip tech">+{tech.length - 3}</span>}
+          {tech.slice(0, 3).map((t, i) => <span className={`chip tech chipTech${i}`} key={t} title={t}>{t}</span>)}
+          {tech.length > 3 && <span className="chip tech chipMoreMobile" title={tech.join(", ")}>+{tech.length - 3}</span>}
+          {tech.length > 2 && <span className="chip tech chipMoreDesktop" title={tech.join(", ")}>+{tech.length - 2}</span>}
           {salary && <span className="chip mono">{salary}</span>}
         </div>
       )}
@@ -72,8 +73,8 @@ export default function JobCard({ app, actions, dragging, onDragStart, onDragEnd
           <button type="button" className="btn quiet small" onClick={() => { setNextText(app.next_step || ""); setEditingNext(false); }}>Cancel</button>
         </form>
       ) : app.next_step ? (
-        <button type="button" className="nextStrip" onClick={() => { setNextText(app.next_step || ""); setEditingNext(true); }} aria-label="Edit next action">
-          <span>Next</span>{app.next_step}
+        <button type="button" className="nextStrip" title={app.next_step} onClick={() => { setNextText(app.next_step || ""); setEditingNext(true); }} aria-label="Edit next action">
+          <span className="nextLabel">Next</span><span className="nextText">{app.next_step}</span>
         </button>
       ) : (
         <button type="button" className="nextStrip empty" onClick={() => setEditingNext(true)}>+ Add next action</button>

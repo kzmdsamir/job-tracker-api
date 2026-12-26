@@ -42,5 +42,19 @@ assert.ok(css.includes(".settingsModeScopeRow"));
 assert.ok(css.includes("grid-template-columns:repeat(3,minmax(0,1fr))"), "mobile tabs fit, no clip");
 assert.ok(css.includes(".mcpCodeViewer{white-space:pre-wrap;overflow-wrap:anywhere"));
 assert.ok(settings.includes("settingsWorkspace") && settings.includes("onTabKeyDown"));
-assert.ok(settings.includes("Manage connected AI agents and configure developer integrations"));
+assert.ok(settings.includes("Manage your job tracker and connected AI agents."));
+// Tabbed Settings workspace + desktop card hierarchy (static)
+for (const t of ["Developer MCP","Personal Access Tokens","Connected Apps","Account"])
+  assert.ok(settings.includes(t), `settings tab ${t}`);
+assert.ok(settings.includes('settingsTab === "developer"') && settings.includes('settingsTab === "tokens"')
+  && settings.includes('settingsTab === "apps"') && settings.includes('settingsTab === "account"'),
+  "only active settings tab renders");
+assert.ok(settings.includes("settingsNav") && settings.includes("onSettingsTabKeyDown"));
+assert.ok(!settings.includes("Billing") && !settings.includes(">Team<"), "no fake tabs");
+const card=readFileSync(new URL("../components/JobCard.tsx",import.meta.url),"utf8");
+assert.ok(card.includes("cardMeta") && card.includes("nextText") && card.includes("title={tech.join"));
+assert.ok(css.includes("@media (min-width:768px)") && css.includes(".jobCard{min-height:198px"));
+assert.ok(css.includes(".jobCard .nextText{display:-webkit-box;-webkit-line-clamp:2"));
+assert.ok(css.includes(".cardFoot{margin-top:auto"));
+assert.ok(css.includes(".settingsNav button.active{color:var(--accent);border-bottom-color:var(--accent)}"));
 console.log("mcpConfig tests passed");
