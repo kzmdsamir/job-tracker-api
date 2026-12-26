@@ -5,6 +5,7 @@ Naming: `YYYY-MM-DD-<topic>-report.md`, newest first.
 
 | Date | Report | Result |
 |---|---|---|
+| 2026-12-27 | [UI/UX corrective pass](2026-12-27-ui-ux-corrective-report.md) | 312px desktop kanban columns, de-cluttered card metadata, Archived pill toggle, Analytics header selector, 5-item mobile nav incl. Companies; 14 overflow checks 0 fails; branch only |
 | 2026-12-27 | [Pipeline cards + tabbed Settings](2026-12-27-pipeline-cards-settings-tabs-report.md) | Desktop card hierarchy (tag cap, NEXT clamp, locked footer), 4-tab Settings workspace, 156 overflow checks 0 fails; branch only |
 | 2026-12-27 | [Release Please setup](2026-12-27-release-please-report.md) | Automated semver/CHANGELOG/tags/releases from main, manifest 0.13.0 |
 | 2026-12-27 | [Settings polish + scrollbars](2026-12-27-settings-polish-scrollbars-report.md) | Desktop 2-column Settings workspace, mobile density/tab/code-wrap fixes, themed kanban scrollbars, 0 root overflow at 11 widths x 2 themes; branch only |

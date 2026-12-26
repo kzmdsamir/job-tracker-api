@@ -734,3 +734,44 @@ button.staleRow:hover{background:var(--surface-2)}
 
 .chipMoreDesktop{display:none}
 @media (min-width:768px){.cardMeta .chipMoreDesktop{display:inline-flex}}
+
+/* ui-ux corrective pass (issue #17): desktop cards, archive pill, analytics head, 5-item mobile nav */
+.archivedToggle{display:inline-flex;align-items:center;gap:7px;min-height:36px;padding:7px 13px;
+  border-radius:9999px;border:1px solid var(--border);background:var(--surface);color:var(--text-2);
+  font-size:13px;font-weight:600;cursor:pointer;white-space:nowrap}
+.archivedToggle .archivedDot{width:8px;height:8px;border-radius:50%;border:1.5px solid var(--muted);flex:none}
+.archivedToggle:hover{border-color:var(--accent);color:var(--accent)}
+.archivedToggle.active{background:var(--accent-soft);border-color:var(--accent);color:var(--accent)}
+.archivedToggle.active .archivedDot{background:var(--accent);border-color:var(--accent)}
+.analyticsHead{align-items:center}
+.analyticsHead .analyticsWindow{margin-left:auto;flex:none}
+.bottomNavLabelShort{display:none}
+@media (min-width:768px){
+  .column{width:312px;flex:0 0 312px;padding:12px}
+  .jobCard{min-height:206px;padding:15px;gap:11px}
+  .cardTitles h3{font-size:15px}
+  .cardMeta{gap:6px 8px;align-items:center}
+  .cardMeta .chipLoc,.cardMeta .chipMode{background:transparent;border-color:transparent;
+    color:var(--muted);padding:2px 0;font-size:12px;font-weight:550}
+  .cardMeta .chipLoc{max-width:150px}
+  .cardMeta .chipMode{color:var(--text-2);font-weight:650}
+  .jobCard .nextStrip.empty{min-height:38px;display:flex;align-items:center}
+}
+@media (max-width:767px){
+  .bottomNav{grid-template-columns:repeat(5,minmax(0,1fr))}
+  .bottomNav button{min-height:52px}
+  .analyticsHead{align-items:stretch}
+  .analyticsHead .analyticsWindow{margin-left:0;width:100%}
+  .analyticsHead .analyticsWindow button{flex:1}
+  .archivedToggle{min-height:44px}
+}
+@media (max-width:400px){
+  .bottomNav button .bottomNavLabel{display:none}
+  .bottomNav button .bottomNavLabelShort{display:block}
+  .bottomNav button:has(.bottomNavLabelShort) .bottomNavLabel{display:none}
+}
+/* narrow: only Applications swaps to Apps; others keep labels */
+@media (max-width:400px){
+  .bottomNav button:not(:has(.bottomNavLabelShort)) .bottomNavLabel{display:block}
+}
+@media (max-width:400px){.bottomNav button{font-size:9.5px;letter-spacing:-.01em;padding-left:0;padding-right:0}}

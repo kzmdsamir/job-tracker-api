@@ -28,7 +28,7 @@ const NAV: { id: View; label: string; icon: string }[] = [
   { id: "analytics", label: "Analytics", icon: icons.chart },
   { id: "settings", label: "Settings", icon: icons.settings },
 ];
-const BOTTOM_NAV = NAV.filter((n) => ["pipeline", "jobs", "applications", "settings"].includes(n.id));
+const BOTTOM_NAV = NAV.filter((n) => ["pipeline", "jobs", "companies", "applications", "settings"].includes(n.id));
 
 export default function Home() {
   const [token, setToken] = useState<string | null>(null);
@@ -782,10 +782,10 @@ export default function Home() {
                   <option value="updated">Sort: Recently updated</option>
                 </select>
               </label>
-              <label className="filterPill">
-                <input type="checkbox" checked={showArchived}
-                  onChange={(e) => setShowArchived(e.target.checked)} /> Show archived
-              </label>
+              <button type="button" className={`archivedToggle ${showArchived ? "active" : ""}`} aria-pressed={showArchived}
+                onClick={() => setShowArchived(!showArchived)}>
+                Archived <span className="archivedDot" aria-hidden="true" />
+              </button>
             </div>
             <div className="tableWrap desktopTable">
               <table className="dataTable">
@@ -951,10 +951,10 @@ export default function Home() {
                   {STATUSES.map((st) => <option key={st} value={st}>{STAGE_LABEL[st]}</option>)}
                 </select>
               </label>
-              <label className="filterPill">
-                <input type="checkbox" checked={showArchived}
-                  onChange={(e) => setShowArchived(e.target.checked)} /> Show archived
-              </label>
+              <button type="button" className={`archivedToggle ${showArchived ? "active" : ""}`} aria-pressed={showArchived}
+                onClick={() => setShowArchived(!showArchived)}>
+                Archived <span className="archivedDot" aria-hidden="true" />
+              </button>
               {(appQ || appStatus) && <button type="button" className="resetLink" onClick={() => { setAppQ(""); setAppStatus(""); }}>Reset filters</button>}
             </section>
             <div className="tableWrap desktopTable">
@@ -1023,7 +1023,6 @@ export default function Home() {
 
         {view === "analytics" && token && (
           <>
-            <div className="pageHead"><div><h1>Analytics</h1><p className="sub">Event-backed, from your own pipeline. Exact ratios, no invented metrics.</p></div></div>
             <AnalyticsView token={token} onOpenStale={(title) => { setAppQ(title); goView("applications"); }} />
           </>
         )}
@@ -1033,8 +1032,8 @@ export default function Home() {
 
       <nav className="bottomNav" aria-label="Primary">
         {BOTTOM_NAV.map((n) => (
-          <button key={n.id} type="button" className={view === n.id ? "active" : ""} aria-current={view === n.id ? "page" : undefined} onClick={() => goView(n.id)}>
-            <Icon d={n.icon} /><span>{n.label}</span>
+          <button key={n.id} type="button" aria-label={n.label} className={view === n.id ? "active" : ""} aria-current={view === n.id ? "page" : undefined} onClick={() => goView(n.id)}>
+            <Icon d={n.icon} /><span className="bottomNavLabel">{n.label}</span>{n.id === "applications" && <span className="bottomNavLabelShort" aria-hidden="true">Apps</span>}
           </button>
         ))}
       </nav>
