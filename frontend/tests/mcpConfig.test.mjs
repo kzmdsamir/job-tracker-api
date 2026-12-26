@@ -30,4 +30,17 @@ const settings=readFileSync(new URL("../components/SettingsView.tsx",import.meta
 const page=readFileSync(new URL("../app/page.tsx",import.meta.url),"utf8");
 assert.ok(settings.includes("settingsMobileAccount")); assert.ok(settings.includes("onLogout()"));
 assert.ok(page.includes("<SettingsView token={token} user={user} toast={toast} onLogout={logout} />"));
+// Settings polish / scrollbar regression checks (static)
+const css=readFileSync(new URL("../app/globals.css",import.meta.url),"utf8");
+assert.ok(css.includes("color-scheme:dark") && css.includes("color-scheme:light"));
+assert.ok(!/html,body\{overflow-x:(hidden|clip)/.test(css), "no root overflow masking");
+assert.ok(css.includes(".kanban::-webkit-scrollbar-track{background:transparent}"));
+assert.ok(css.includes(".columnBody::-webkit-scrollbar-thumb"));
+assert.ok(css.includes("scrollbar-color:var(--scroll-thumb) transparent"));
+assert.ok(css.includes(".settingsWorkspace") && css.includes("grid-template-columns:minmax(0,1.05fr)"));
+assert.ok(css.includes(".settingsModeScopeRow"));
+assert.ok(css.includes("grid-template-columns:repeat(3,minmax(0,1fr))"), "mobile tabs fit, no clip");
+assert.ok(css.includes(".mcpCodeViewer{white-space:pre-wrap;overflow-wrap:anywhere"));
+assert.ok(settings.includes("settingsWorkspace") && settings.includes("onTabKeyDown"));
+assert.ok(settings.includes("Manage connected AI agents and configure developer integrations"));
 console.log("mcpConfig tests passed");
