@@ -4,6 +4,8 @@ import {
   API_URL, CreatedPersonalAccessToken, MCP_URL, OAuthClient, PersonalAccessToken,
   SCOPE_LABELS, Scope, api,
 } from "../lib/api";
+import { McpScopeSelection, claudeDesktopConfig, codexConfig, cursorConfig, customAgentConfig, localStdioConfig, openCodeV1Config, openCodeV2Config, scopesFor } from "../lib/mcpConfig";
+import { User } from "../lib/api";
 import { ConfirmDialog, EmptyState, Icon, Spinner, icons } from "./ui";
 
 type ToastFn = (text: string, tone?: "ok" | "error") => void;
@@ -45,62 +47,26 @@ async function copyText(text: string): Promise<boolean> {
   }
 }
 
-const LOCAL_CMD = "/absolute/path/to/job-tracker-api/mcp_server/.venv/bin/python";
-const LOCAL_ARG = "/absolute/path/to/job-tracker-api/mcp_server/server.py";
 
-function snippets(mode: "remote" | "local") {
-  if (mode === "remote") {
-    return [
-      {
-        id: "cursor-remote", name: "Cursor", hint: "~/.cursor/mcp.json — sign in with OAuth when prompted",
-        code: JSON.stringify({ mcpServers: { "job-tracker": { url: MCP_URL } } }, null, 2),
-      },
-      {
-        id: "claude-remote", name: "Claude Desktop", hint: "claude_desktop_config.json — mcp-remote opens your browser for OAuth sign-in",
-        code: JSON.stringify({
-          mcpServers: {
-            "job-tracker": { command: "npx", args: ["-y", "mcp-remote", MCP_URL] },
-          },
-        }, null, 2),
-      },
-      {
-        id: "opencode-remote", name: "OpenCode", hint: "opencode.json — sign in with OAuth when prompted",
-        code: JSON.stringify({
-          $schema: "https://opencode.ai/config.json",
-          mcp: { "job-tracker": { type: "remote", url: MCP_URL, enabled: true } },
-        }, null, 2),
-      },
-    ];
-  }
-  const env = { JOB_TRACKER_API_URL: API_URL, JOB_TRACKER_PAT: "<YOUR_JT_PAT>" };
-  return [
-    {
-      id: "cursor-local", name: "Cursor", hint: "~/.cursor/mcp.json — replace the path and PAT placeholder",
-      code: JSON.stringify({
-        mcpServers: { "job-tracker": { command: LOCAL_CMD, args: [LOCAL_ARG], env } },
-      }, null, 2),
-    },
-    {
-      id: "claude-local", name: "Claude Desktop", hint: "claude_desktop_config.json — replace the path and PAT placeholder",
-      code: JSON.stringify({
-        mcpServers: { "job-tracker": { command: LOCAL_CMD, args: [LOCAL_ARG], env } },
-      }, null, 2),
-    },
-    {
-      id: "opencode-local", name: "OpenCode", hint: "opencode.json — replace the path and PAT placeholder",
-      code: JSON.stringify({
-        $schema: "https://opencode.ai/config.json",
-        mcp: {
-          "job-tracker": {
-            type: "local", command: [LOCAL_CMD, LOCAL_ARG], environment: env, enabled: true,
-          },
-        },
-      }, null, 2),
-    },
-  ];
+function CodeBlock({ id, title, scope, code, copied, onCopy }: {
+  id: string; title: string; scope: McpScopeSelection; code: string; copied: string;
+  onCopy: (id: string, text: string, what: string) => Promise<void>;
+}) {
+  return (
+    <article className="snippetCard settingsCodeCard">
+      <div className="snippetHead">
+        <div><h3>{title}</h3><small className="mono">{scopesFor(scope)}</small></div>
+        <button type="button" className="btn quiet small" aria-label={`Copy ${title} config`}
+          onClick={() => void onCopy(id, code, `${title} config`)}>
+          <Icon d={copied === id ? icons.check : icons.copy} size={14} />{copied === id ? "Copied" : "Copy"}
+        </button>
+      </div>
+      <pre className="snippetCode mono" tabIndex={0} aria-label={`${title} config`}><code>{code}</code></pre>
+    </article>
+  );
 }
 
-export default function SettingsView({ token, toast }: { token: string; toast: ToastFn }) {
+export default function SettingsView({ token, user, toast, onLogout }: { token: string; user: User | null; toast: ToastFn; onLogout: () => void }) {
   const [pats, setPats] = useState<PersonalAccessToken[]>([]);
   const [clients, setClients] = useState<OAuthClient[]>([]);
   const [loading, setLoading] = useState(true);
@@ -116,6 +82,9 @@ export default function SettingsView({ token, toast }: { token: string; toast: T
     title: string; body: string; label: string; action: () => void;
   }>(null);
   const [configMode, setConfigMode] = useState<"remote" | "local">("remote");
+  const [scopeSel, setScopeSel] = useState<McpScopeSelection>("read");
+  const [clientTab, setClientTab] = useState("opencode");
+  const [ocVersion, setOcVersion] = useState<"v1" | "v2">("v1");
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -236,7 +205,118 @@ export default function SettingsView({ token, toast }: { token: string; toast: T
           </div>
         </div>
 
-        <h3 className="settingsSubhead">Create a personal access token</h3>
+        
+        <details className="settingsHow">
+          <summary>How it works</summary>
+          <p>One backend, three doors: <b>Web App</b> (this browser), <b>Remote MCP</b> (<span className="mono">/mcp</span>, OAuth 2.1 for any AI tool), and <b>Local MCP</b> (<span className="mono">stdio</span>, a PAT on your machine). Logging out signs out this browser only; revoking below disconnects an AI tool. First call after idle may take ~30–45s to wake the free-tier server.</p>
+        </details>
+
+        <div className="settingsOverview">
+          <div className="settingsOverviewMain">
+            <small>Remote MCP endpoint</small>
+            <span className="mono breakAll">{MCP_URL}</span>
+            <span className="chipRow">
+              <span className="chip tech">Transport: Streamable HTTP</span>
+              <span className="chip tech">Auth: OAuth 2.1 + PKCE</span>
+              <span className="chip tech">Status: Configured</span>
+            </span>
+            <small>Remote OAuth does not require copying or pasting a Personal Access Token. “Configured” only means the endpoint is set — a tool is connected after you approve its sign-in.</small>
+          </div>
+          <button type="button" className="btn quiet small" onClick={() => void onCopy("mcp-url", MCP_URL, "MCP endpoint")}>
+            <Icon d={copied === "mcp-url" ? icons.check : icons.copy} size={14} />{copied === "mcp-url" ? "Copied" : "Copy endpoint"}
+          </button>
+        </div>
+
+        <h3 className="settingsSubhead">Connect an AI tool</h3>
+        <div className="segmented configToggle" role="group" aria-label="Connection type">
+          <button type="button" className={configMode === "remote" ? "active" : ""} aria-pressed={configMode === "remote"} onClick={() => setConfigMode("remote")}>Remote (OAuth)</button>
+          <button type="button" className={configMode === "local" ? "active" : ""} aria-pressed={configMode === "local"} onClick={() => setConfigMode("local")}>Local (PAT)</button>
+        </div>
+        <div className="settingsScope" role="radiogroup" aria-label="Permission scope">
+          <button type="button" role="radio" aria-checked={scopeSel === "read"} className={scopeSel === "read" ? "settingsScopeCard active" : "settingsScopeCard"} onClick={() => { setScopeSel("read"); setWrite(false); }}>
+            <b>Read-only</b><span className="mono">tracker:read</span>
+            <small>Allowed: inspect pipeline, search applications, view details, deadlines and analytics. Not allowed: create, move stages, add notes, archive.</small>
+          </button>
+          <button type="button" role="radio" aria-checked={scopeSel === "read-write"} className={scopeSel === "read-write" ? "settingsScopeCard active" : "settingsScopeCard"} onClick={() => { setScopeSel("read-write"); setWrite(true); }}>
+            <b>Read + Write</b><span className="mono">tracker:read tracker:write</span>
+            <small>Everything in Read-only, plus create applications, move stages, set follow-ups, add notes and archive. Still no hard delete via MCP.</small>
+          </button>
+        </div>
+        <p className="sub">The browser OAuth consent screen is the final authority for granted permissions; editing config alone does not grant scopes. Selected: <span className="mono">{scopesFor(scopeSel)}</span></p>
+
+        {configMode === "local" ? (
+          <div className="settingsClientPanel">
+            <p className="sub">Create a PAT below with the selected scope, copy it once, then point your tool at <span className="mono">mcp_server/server.py</span> with your real Python path. Pass <span className="mono">JOB_TRACKER_API_URL</span> and <span className="mono">JOB_TRACKER_PAT</span> via environment — never commit a real PAT to Git.</p>
+            <CodeBlock id="local-stdio" title="Local stdio · JSON" scope={scopeSel} code={localStdioConfig(API_URL)} copied={copied} onCopy={onCopy} />
+          </div>
+        ) : (
+          <>
+            <div className="settingsTabs" role="tablist" aria-label="AI client">
+              {[["opencode","OpenCode"],["cursor","Cursor"],["claude","Claude Desktop"],["codex","Codex"],["custom","Custom Agent"]].map(([id,label]) => (
+                <button key={id} type="button" role="tab" id={`tab-${id}`} aria-selected={clientTab === id} aria-controls={`panel-${id}`}
+                  className={clientTab === id ? "active" : ""} onClick={() => setClientTab(id)}>{label}</button>
+              ))}
+            </div>
+            <div className="settingsClientPanel" role="tabpanel" id={`panel-${clientTab}`} aria-labelledby={`tab-${clientTab}`}>
+              {clientTab === "opencode" && <>
+                <div className="segmented configToggle" role="group" aria-label="OpenCode version">
+                  <button type="button" className={ocVersion === "v1" ? "active" : ""} aria-pressed={ocVersion === "v1"} onClick={() => setOcVersion("v1")}>OpenCode V1.x</button>
+                  <button type="button" className={ocVersion === "v2" ? "active" : ""} aria-pressed={ocVersion === "v2"} onClick={() => setOcVersion("v2")}>OpenCode V2.x</button>
+                </div>
+                <ol className="settingsSteps">
+                  <li>Check version: <span className="mono">opencode --version</span> (1.18.32 → V1.x).</li>
+                  <li>Open <span className="mono">~/.config/opencode/opencode.json</span> (Windows: <span className="mono">%USERPROFILE%\.config\opencode\opencode.json</span>) and merge only the <span className="mono">job-tracker</span> entry — do not overwrite other settings.</li>
+                  <li>Run <span className="mono">opencode mcp auth job-tracker</span>, approve in browser{ocVersion === "v2" ? ", or use /mcps inside OpenCode" : ""}.</li>
+                  <li>Verify: <span className="mono">opencode mcp list</span>, then ask “Use job-tracker get_pipeline_summary”. Disconnect: <span className="mono">opencode mcp logout job-tracker</span>.</li>
+                </ol>
+                <CodeBlock id={`opencode-${ocVersion}`} title={`OpenCode ${ocVersion === "v1" ? "V1" : "V2"} · JSON`} scope={scopeSel}
+                  code={ocVersion === "v1" ? openCodeV1Config(MCP_URL, scopeSel) : openCodeV2Config(MCP_URL, scopeSel)} copied={copied} onCopy={onCopy} />
+                <details className="settingsHow"><summary>Troubleshooting</summary><p>Filename must be <span className="mono">opencode.json</span> (not .jso). Cold start: open <span className="mono">{API_URL}/health</span> first. Callback issues: try 127.0.0.1 vs localhost. Debug: <span className="mono">opencode mcp debug job-tracker</span>.</p></details>
+              </>}
+              {clientTab === "cursor" && <>
+                <ol className="settingsSteps">
+                  <li>Open <span className="mono">~/.cursor/mcp.json</span> (global) or <span className="mono">.cursor/mcp.json</span> (project) and merge the entry.</li>
+                  <li>Save, reload Cursor, enable job-tracker in MCP settings, complete browser OAuth (choose scope on consent screen).</li>
+                  <li>Verify with a read-only prompt: “Use job-tracker get_pipeline_summary”.</li>
+                </ol>
+                <CodeBlock id="cursor" title="Cursor · JSON" scope={scopeSel} code={cursorConfig(MCP_URL, scopeSel)} copied={copied} onCopy={onCopy} />
+                <details className="settingsHow"><summary>Troubleshooting</summary><p>If sign-in does not start, remove and re-add the entry, then reload. Cold start may take ~30–45s on first call.</p></details>
+              </>}
+              {clientTab === "claude" && <>
+                <ol className="settingsSteps">
+                  <li>Recommended: Claude Customize → Connectors → Add custom connector, paste the endpoint above, approve OAuth.</li>
+                  <li>Or edit <span className="mono">~/Library/Application Support/Claude/claude_desktop_config.json</span> (macOS) / <span className="mono">%APPDATA%\Claude\claude_desktop_config.json</span> (Windows). This file is stdio-only, so <span className="mono">npx mcp-remote</span> bridges it to the remote OAuth endpoint — Node.js/npx required.</li>
+                  <li>Fully restart Claude Desktop, approve browser sign-in, verify: “Use job-tracker get_pipeline_summary”.</li>
+                </ol>
+                <CodeBlock id="claude" title="Claude Desktop · JSON" scope={scopeSel} code={claudeDesktopConfig(MCP_URL, scopeSel)} copied={copied} onCopy={onCopy} />
+                <details className="settingsHow"><summary>Troubleshooting</summary><p><span className="mono">spawn npx ENOENT</span>: install Node.js or use absolute npx path. Closing the window is not a restart — quit fully.</p></details>
+              </>}
+              {clientTab === "codex" && <>
+                <ol className="settingsSteps">
+                  <li>Run <span className="mono">codex mcp add job-tracker --url {MCP_URL}</span> or merge the TOML into <span className="mono">~/.codex/config.toml</span> (trusted project: <span className="mono">.codex/config.toml</span>). Never overwrite the whole file.</li>
+                  <li>Sign in: <span className="mono">codex mcp login job-tracker --scopes {scopesFor(scopeSel).replaceAll(" ", ",")}</span> (headless: add <span className="mono">--no-browser</span>).</li>
+                  <li>Verify: <span className="mono">codex mcp list</span> or <span className="mono">/mcp</span> in session. Disconnect: <span className="mono">codex mcp logout job-tracker</span>.</li>
+                </ol>
+                <CodeBlock id="codex" title="Codex · TOML" scope={scopeSel} code={codexConfig(MCP_URL, scopeSel)} copied={copied} onCopy={onCopy} />
+                <details className="settingsHow"><summary>Troubleshooting</summary><p>Codex config is TOML, not JSON — pasting JSON does nothing. Table name is <span className="mono">mcp_servers</span> with underscore.</p></details>
+              </>}
+              {clientTab === "custom" && <>
+                <dl className="settingsSpec">
+                  <div><dt>Server Endpoint</dt><dd className="mono breakAll">{MCP_URL}</dd></div>
+                  <div><dt>Transport</dt><dd>Streamable HTTP</dd></div>
+                  <div><dt>Auth Protocol</dt><dd>OAuth 2.1 (Authorization Code + PKCE S256)</dd></div>
+                  <div><dt>Protected Resource Metadata (RFC 9728)</dt><dd className="mono breakAll">{API_URL}/.well-known/oauth-protected-resource/mcp</dd></div>
+                  <div><dt>Supported Scopes</dt><dd className="mono">tracker:read · tracker:write (selected: {scopesFor(scopeSel)})</dd></div>
+                  <div><dt>Alternative Local Transport</dt><dd className="mono">stdio via mcp_server/server.py + JOB_TRACKER_PAT</dd></div>
+                </dl>
+                <p className="sub">Capabilities: 12 Tools, 3 Resources, 3 Prompts. No hard delete via MCP. Checklist: point client at URL → discover RFC 9728 metadata → PKCE S256 OAuth (or local stdio PAT) → call <span className="mono">get_tracker_identity</span> first.</p>
+                <CodeBlock id="custom" title="Custom Agent · JSON" scope={scopeSel} code={customAgentConfig(API_URL, MCP_URL, scopeSel)} copied={copied} onCopy={onCopy} />
+              </>}
+            </div>
+          </>
+        )}
+
+<h3 className="settingsSubhead">Create a personal access token</h3>
         <form className="patForm" onSubmit={createPat}>
           <label className="patLabelField">
             Label
@@ -253,7 +333,7 @@ export default function SettingsView({ token, toast }: { token: string; toast: T
               </span>
             </label>
             <label className="checkRow">
-              <input type="checkbox" checked={write} onChange={(e) => setWrite(e.target.checked)}
+              <input type="checkbox" checked={write} onChange={(e) => { setWrite(e.target.checked); setScopeSel(e.target.checked ? "read-write" : "read"); }}
                 aria-describedby="scope-write-hint" />
               <span>
                 <b>{SCOPE_LABELS["tracker:write"]}</b>
@@ -365,42 +445,18 @@ export default function SettingsView({ token, toast }: { token: string; toast: T
         )}
       </section>
 
-      <section className="panel settingsPanel" aria-labelledby="config-heading">
-        <h2 id="config-heading">Connect an AI tool</h2>
-        <p className="sub configIntro">
-          {configMode === "remote"
-            ? <>Remote MCP at <span className="mono breakAll">{MCP_URL}</span> — no token to copy; the tool opens your browser so you can approve access.</>
-            : <>Local stdio MCP from this repo — create a PAT above and replace <span className="mono">&lt;YOUR_JT_PAT&gt;</span> and the absolute path. Never commit the real token.</>}
-        </p>
-        <div className="segmented configToggle" role="group" aria-label="Connection type">
-          <button type="button" className={configMode === "remote" ? "active" : ""}
-            aria-pressed={configMode === "remote"} onClick={() => setConfigMode("remote")}>
-            Remote (OAuth)
-          </button>
-          <button type="button" className={configMode === "local" ? "active" : ""}
-            aria-pressed={configMode === "local"} onClick={() => setConfigMode("local")}>
-            Local (PAT)
-          </button>
+
+
+      <section className="panel settingsPanel settingsMobileAccount" aria-labelledby="account-heading">
+        <h2 id="account-heading">Account</h2>
+        <div className="settingsAccountRow">
+          <span className="avatar" aria-hidden="true">{(user?.full_name || user?.email || "K").replace(/[^A-Za-z]/g, "").slice(0, 2).toUpperCase() || "K"}</span>
+          <div><b>{user?.full_name || "Account"}</b><small>{user?.email || ""}</small></div>
         </div>
-        <div className="snippetGrid">
-          {snippets(configMode).map((s) => (
-            <article className="snippetCard" key={s.id}>
-              <div className="snippetHead">
-                <div>
-                  <h3>{s.name}</h3>
-                  <small>{s.hint}</small>
-                </div>
-                <button type="button" className="btn quiet small"
-                  aria-label={`Copy ${s.name} ${configMode} config`}
-                  onClick={() => void onCopy(s.id, s.code, `${s.name} config`)}>
-                  <Icon d={copied === s.id ? icons.check : icons.copy} size={14} />
-                  {copied === s.id ? "Copied" : "Copy"}
-                </button>
-              </div>
-              <pre className="snippetCode mono" tabIndex={0} aria-label={`${s.name} config`}><code>{s.code}</code></pre>
-            </article>
-          ))}
-        </div>
+        <p className="sub">Logging out signs out of this browser only and does not revoke connected AI agents or tokens.</p>
+        <button type="button" className="btn danger settingsLogoutBtn" onClick={() => onLogout()}>
+          <Icon d={icons.logout} />Log out
+        </button>
       </section>
 
       {confirm && (

@@ -593,3 +593,34 @@ html[data-theme="dark"] .tokenOnce{background:#2A1D05;border-color:#713F12}
 button.staleRow{width:100%;background:none;font:inherit;color:inherit;text-align:left;cursor:pointer}
 button.staleRow:hover{background:var(--surface-2)}
 .archivedTag{opacity:.75}
+
+/* Settings MCP portal (scoped) */
+.settingsHow{border:1px solid var(--border);border-radius:var(--r-ctl);padding:12px 14px;margin:14px 0;background:var(--surface)}
+.settingsHow summary{cursor:pointer;font-weight:650}
+.settingsHow p{color:var(--text-2);font-size:13px;line-height:1.55;margin:8px 0 0}
+.settingsOverview{display:flex;gap:14px;align-items:flex-start;justify-content:space-between;border:1px solid var(--border);border-radius:var(--r-card);padding:16px;background:var(--accent-soft);margin:14px 0}
+.settingsOverviewMain{display:flex;flex-direction:column;gap:7px;min-width:0}
+.settingsOverviewMain small{color:var(--muted);font-size:12.5px}
+.settingsScope{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin:0 0 10px}
+.settingsScopeCard{text-align:left;border:1px solid var(--border);border-radius:var(--r-card);background:var(--surface);color:var(--text);padding:14px;cursor:pointer;display:flex;flex-direction:column;gap:5px;min-height:44px}
+.settingsScopeCard.active{border-color:var(--accent);box-shadow:0 0 0 2px var(--accent-soft)}
+.settingsScopeCard small{color:var(--muted);line-height:1.45}
+.settingsTabs{display:flex;gap:6px;overflow-x:auto;padding:4px 0 10px;scrollbar-width:thin}
+.settingsTabs button{flex:none;border:1px solid var(--border);background:var(--surface);color:var(--muted);border-radius:9999px;padding:8px 14px;font-weight:650;cursor:pointer;min-height:44px}
+.settingsTabs button.active{background:var(--accent);border-color:var(--accent);color:#fff}
+.settingsClientPanel{border:1px solid var(--border);border-radius:var(--r-card);padding:16px;background:var(--surface);min-width:0}
+.settingsSteps{margin:0 0 14px;padding-left:22px;color:var(--text-2);font-size:13.5px;line-height:1.6;display:flex;flex-direction:column;gap:6px;overflow-wrap:anywhere}
+.settingsCodeCard{margin-top:12px}
+.settingsSpec{display:flex;flex-direction:column;gap:10px;margin:0 0 12px}
+.settingsSpec dt{font-size:12px;text-transform:uppercase;letter-spacing:.05em;color:var(--muted);font-weight:650}
+.settingsSpec dd{margin:2px 0 0;overflow-wrap:anywhere}
+.settingsMobileAccount{display:none}
+.settingsAccountRow{display:flex;gap:12px;align-items:center;margin:12px 0}
+.settingsAccountRow small{display:block;color:var(--muted)}
+.settingsLogoutBtn{min-height:44px;width:100%;justify-content:center}
+@media (max-width:767px){
+  .settingsScope{grid-template-columns:1fr}
+  .settingsOverview{flex-direction:column}
+  .settingsMobileAccount{display:block;margin-top:16px;padding-bottom:calc(96px + env(safe-area-inset-bottom))}
+  .settingsClientPanel{padding:14px}
+}
