@@ -414,6 +414,41 @@ def _revoke_family(db: Session, family_id: str) -> None:
     )
 
 
+def _claim_authorization_code(db: Session, record_id: int, now: datetime) -> bool:
+    """Atomically consume a code exactly once (conditional UPDATE)."""
+    result = db.execute(
+        update(OAuthAuthorizationCode)
+        .where(
+            OAuthAuthorizationCode.id == record_id,
+            OAuthAuthorizationCode.used_at.is_(None),
+            OAuthAuthorizationCode.expires_at > now,
+        )
+        .values(used_at=now)
+        .execution_options(synchronize_session=False)
+    )
+    return result.rowcount == 1
+
+
+def _claim_refresh_token(
+    db: Session, record_id: int, now: datetime, replaced_by_id: int
+) -> bool:
+    """Atomically rotate a refresh token exactly once."""
+    result = db.execute(
+        update(OAuthRefreshToken)
+        .where(
+            OAuthRefreshToken.id == record_id,
+            OAuthRefreshToken.revoked_at.is_(None),
+            OAuthRefreshToken.expires_at > now,
+        )
+        .values(
+            revoked_at=now, last_used_at=now,
+            replaced_by_id=replaced_by_id,
+        )
+        .execution_options(synchronize_session=False)
+    )
+    return result.rowcount == 1
+
+
 @oauth_router.post("/oauth/token")
 async def token(request: Request, db: Session = Depends(get_db)):
     form = dict(await request.form())
@@ -448,7 +483,11 @@ async def token(request: Request, db: Session = Depends(get_db)):
         verifier = form.get("code_verifier") or ""
         if not verify_pkce_s256(str(verifier), record.code_challenge):
             return _oauth_error("invalid_grant")
-        record.used_at = _now()
+        # Claim before issuing: concurrent redemption yields one winner.
+        # Wrong PKCE above does not consume the code.
+        if not _claim_authorization_code(db, record.id, _now()):
+            db.rollback()
+            return _oauth_error("invalid_grant")
         body = _issue_tokens(
             db, user_id=record.user_id, client_id=client.client_id,
             scopes=_scopes(record.scopes), resource=record.resource,
@@ -491,9 +530,12 @@ async def token(request: Request, db: Session = Depends(get_db)):
             db, user_id=record.user_id, client_id=client.client_id,
             scopes=scopes, resource=record.resource, family_id=record.family_id,
         )
-        record.revoked_at = _now()
-        record.last_used_at = _now()
-        record.replaced_by_id = body.pop("_refresh_id")
+        replaced_by_id = body.pop("_refresh_id")
+        if not _claim_refresh_token(db, record.id, _now(), replaced_by_id):
+            # Concurrent rotation won; roll back this loser's new tokens
+            # without revoking the winner's family.
+            db.rollback()
+            return _oauth_error("invalid_grant")
         db.commit()
         return JSONResponse(body, headers={"Cache-Control": "no-store", "Pragma": "no-cache"})
 

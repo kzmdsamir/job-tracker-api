@@ -33,7 +33,10 @@ from app.models import (
     Note,
     User,
 )
-from app.schemas import ApplicationPatch, ApplicationStatus, JobPatch, QuickAddIn
+from app.schemas import (
+    ApplicationIn, ApplicationPatch, ApplicationStatus, CompanyIn,
+    CompanyPatch, JobIn, JobPatch, QuickAddIn,
+)
 
 
 class ServiceError(Exception):
@@ -135,6 +138,26 @@ def record_rejected_write(db: Session, actor: Actor, action: str) -> None:
     """Audit a scope-rejected write attempt (committed on its own)."""
     record_audit(db, actor, action, "application", None, outcome="rejected")
     db.commit()
+
+
+_ERROR_CODES = {
+    400: "bad_request", 401: "unauthorized", 403: "forbidden",
+    404: "not_found", 409: "conflict", 413: "payload_too_large",
+    422: "validation_error", 429: "rate_limited", 503: "unavailable",
+}
+
+
+def error_envelope(status_code: int, detail: str) -> dict[str, Any]:
+    """One structured error shape for local stdio and remote /mcp."""
+    return {"error": {
+        "code": _ERROR_CODES.get(status_code, "error"),
+        "message": detail,
+        "status": status_code,
+    }}
+
+
+def error_text(status_code: int, detail: str) -> str:
+    return json.dumps(error_envelope(status_code, detail), ensure_ascii=False)
 
 
 # ------------------------------------------------------------------ lookups
@@ -628,6 +651,11 @@ def quick_add_application(
             f"Application created at stage {data.stage.value}",
             to_stage=data.stage.value,
         )
+        if note is not None:
+            record_event(
+                db, user, application.id, "note_added", "Note added",
+                from_stage=data.stage.value, to_stage=data.stage.value,
+            )
         record_audit(db, actor, operation, "application", application.id)
         body = {
             "company_id": company.id, "company_name": company.name,
@@ -682,19 +710,29 @@ def _patch_application(
         setattr(application, key, value)
     if entering_applied and application.applied_at is None:
         application.applied_at = today_for_user(user)
-    if application.status != from_stage:
+    stage_changed = application.status != from_stage
+    follow_up_changed = (
+        application.follow_up_due_at != old_follow_up
+        or application.next_step != old_next_step
+    )
+    if stage_changed:
         summary = f"Stage changed from {from_stage} to {application.status}"
         if reason:
             summary += f": {reason}"
         record_event(db, user, application.id, "stage_changed", summary,
                      from_stage=from_stage, to_stage=application.status)
-        action = "move_application_stage"
-    elif application.follow_up_due_at != old_follow_up or application.next_step != old_next_step:
+    if follow_up_changed:
         record_event(db, user, application.id, "follow_up_set", "Follow-up updated",
                      from_stage=from_stage, to_stage=application.status)
-        action = "set_follow_up"
-    else:
-        action = "update_application"
+    if not stage_changed and not follow_up_changed and updates:
+        record_event(db, user, application.id, "application_updated",
+                     "Application updated",
+                     from_stage=from_stage, to_stage=application.status)
+    action = (
+        "move_application_stage" if stage_changed
+        else "set_follow_up" if follow_up_changed
+        else "update_application"
+    )
     record_audit(db, actor, action, "application", application.id)
     db.commit()
     return own_application(db, application_id, user)
@@ -760,6 +798,15 @@ def update_job_details(
         db.rollback()
         raise ServiceError(422, "salary_max must be >= salary_min")
     record_audit(db, actor, "update_job_details", "job", job.id)
+    application = db.scalar(
+        select(Application).where(Application.job_id == job.id)
+    )
+    if application is not None and updates:
+        record_event(
+            db, user, application.id, "application_updated",
+            "Job details updated",
+            from_stage=application.status, to_stage=application.status,
+        )
     db.commit()
     return own_job(db, job_id, user)
 
@@ -819,3 +866,179 @@ def unarchive_application(
         record_audit(db, actor, "unarchive_application", "application", application.id)
         db.commit()
     return own_application(db, application_id, user)
+
+
+# ------------------------------------------------- web CRUD (shared layer)
+def create_company(db: Session, user: User, data: CompanyIn, actor: Actor) -> Company:
+    _require_write(actor)
+    company = Company(user_id=user.id, **data.model_dump())
+    db.add(company)
+    try:
+        db.flush()
+        record_audit(db, actor, "create_company", "company", company.id)
+        db.commit()
+    except IntegrityError:
+        db.rollback()
+        raise ServiceError(409, "Company with same name+location exists")
+    db.refresh(company)
+    return company
+
+
+def patch_company(
+    db: Session, user: User, company_id: int, data: CompanyPatch, actor: Actor
+) -> Company:
+    _require_write(actor)
+    company = get_company(db, company_id, user)
+    for key, value in data.model_dump(exclude_unset=True).items():
+        setattr(company, key, value)
+    try:
+        record_audit(db, actor, "update_company", "company", company.id)
+        db.commit()
+    except IntegrityError:
+        db.rollback()
+        raise ServiceError(409, "Company with same name+location exists")
+    db.refresh(company)
+    return company
+
+
+def create_job(db: Session, user: User, data: JobIn, actor: Actor) -> Job:
+    _require_write(actor)
+    if data.company_id is not None:
+        get_company(db, data.company_id, user)
+    values = data.model_dump()
+    if values.get("work_mode") is not None:
+        values["work_mode"] = values["work_mode"].value
+    job = Job(user_id=user.id, **values)
+    db.add(job)
+    db.flush()
+    record_audit(db, actor, "create_job", "job", job.id)
+    db.commit()
+    return own_job(db, job.id, user)
+
+
+def create_application(
+    db: Session, user: User, data: ApplicationIn, actor: Actor
+) -> Application:
+    _require_write(actor)
+    own_job(db, data.job_id, user)
+    applied_at = data.applied_at
+    if data.status == ApplicationStatus.applied and applied_at is None:
+        applied_at = today_for_user(user)
+    application = Application(
+        job_id=data.job_id, status=data.status.value, applied_at=applied_at,
+        follow_up_due_at=data.follow_up_due_at, next_step=data.next_step,
+    )
+    db.add(application)
+    try:
+        db.flush()
+        record_event(
+            db, user, application.id, "created",
+            f"Application created at stage {data.status.value}",
+            to_stage=data.status.value,
+        )
+        if data.follow_up_due_at is not None or data.next_step:
+            record_event(
+                db, user, application.id, "follow_up_set", "Follow-up set",
+                from_stage=data.status.value, to_stage=data.status.value,
+            )
+        record_audit(db, actor, "create_application", "application", application.id)
+        db.commit()
+    except IntegrityError:
+        db.rollback()
+        raise ServiceError(409, "Application already exists for this job")
+    return own_application(db, application.id, user)
+
+
+def record_application_event(
+    db: Session, user: User, application_id: int, event_type: str,
+    actor: Actor, summary: str | None = None,
+) -> ApplicationEvent:
+    """Record an explicit timeline signal (incl. employer responses)."""
+    _require_write(actor)
+    from app.models import APPLICATION_EVENT_TYPES
+
+    if event_type not in APPLICATION_EVENT_TYPES:
+        raise ServiceError(422, f"Invalid event_type: {event_type}")
+    application = own_application(db, application_id, user)
+    default_summary = event_type.replace("_", " ").capitalize()
+    event = record_event(
+        db, user, application.id, event_type, summary or default_summary,
+        from_stage=application.status, to_stage=application.status,
+    )
+    record_audit(db, actor, f"record_event:{event_type}", "application", application.id)
+    db.commit()
+    db.refresh(event)
+    return event
+
+
+def own_note(db: Session, note_id: int, user: User) -> Note:
+    note = db.scalar(
+        select(Note)
+        .join(Application, Note.application_id == Application.id)
+        .join(Job, Application.job_id == Job.id)
+        .where(Note.id == note_id, Job.user_id == user.id)
+    )
+    if note is None:
+        raise ServiceError(404, "Note not found")
+    return note
+
+
+def patch_note(
+    db: Session, user: User, note_id: int, body: str, actor: Actor
+) -> Note:
+    _require_write(actor)
+    note = own_note(db, note_id, user)
+    note.body = body
+    application = own_application(db, note.application_id, user)
+    record_event(
+        db, user, application.id, "note_updated", "Note updated",
+        from_stage=application.status, to_stage=application.status,
+    )
+    record_audit(db, actor, "update_note", "note", note.id)
+    db.commit()
+    db.refresh(note)
+    return note
+
+
+def _require_jwt_delete(actor: Actor) -> None:
+    if actor.actor_type != "web_jwt":
+        raise ServiceError(
+            403,
+            "Personal access tokens cannot hard-delete records; "
+            "use a login session or soft-archive instead",
+        )
+
+
+def delete_company(db: Session, user: User, company_id: int, actor: Actor) -> None:
+    _require_jwt_delete(actor)
+    company = get_company(db, company_id, user)
+    record_audit(db, actor, "delete_company", "company", company.id)
+    db.delete(company)
+    db.commit()
+
+
+def delete_job(db: Session, user: User, job_id: int, actor: Actor) -> None:
+    _require_jwt_delete(actor)
+    job = own_job(db, job_id, user)
+    record_audit(db, actor, "delete_job", "job", job.id)
+    db.delete(job)
+    db.commit()
+
+
+def delete_application(
+    db: Session, user: User, application_id: int, actor: Actor
+) -> None:
+    _require_jwt_delete(actor)
+    application = own_application(db, application_id, user)
+    # Audit survives; application_events cascade with the application.
+    record_audit(db, actor, "delete_application", "application", application.id)
+    db.delete(application)
+    db.commit()
+
+
+def delete_note(db: Session, user: User, note_id: int, actor: Actor) -> None:
+    _require_jwt_delete(actor)
+    note = own_note(db, note_id, user)
+    record_audit(db, actor, "delete_note", "note", note.id)
+    db.delete(note)
+    db.commit()

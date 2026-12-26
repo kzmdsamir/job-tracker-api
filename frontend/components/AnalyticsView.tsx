@@ -91,7 +91,7 @@ export default function AnalyticsView({
     {
       label: "Stale (>14d)",
       value: String(data.stale_total),
-      hint: data.stale_total ? "no movement — follow up or archive" : "nothing ghosted",
+      hint: data.stale_total ? "no employer response — follow up or archive" : "nothing ghosted",
       tone: data.stale_total ? "warn" : "good",
     },
   ];

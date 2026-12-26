@@ -155,8 +155,12 @@ def test_analytics_exact_event_fixtures(client):
     assert data["stale_total"] == 1
     assert data["stale_applications"][0]["application_id"] == ids["stale"]
     assert data["stale_applications"][0]["days_stale"] == 20
-    assert data["median_days_to_first_response"] == 5
-    assert data["median_sample_size"] == 3
+    # Stage progression is not an employer reply: split honestly.
+    assert data["median_days_to_stage_change"] == 5
+    assert data["median_stage_change_sample_size"] == 3
+    assert data["median_days_to_first_response"] is None
+    assert data["median_first_response_sample_size"] == 0
+    assert data["median_sample_size"] == 0
     assert len(data["weekly_velocity"]) == 8
     assert sum(w["applications_submitted"] for w in data["weekly_velocity"]) == 5
     modes = {row["key"]: row for row in data["work_mode_breakdown"]}

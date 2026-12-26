@@ -284,3 +284,33 @@ response on a 3-application throwaway cohort, daily triage,
 12 tools, 3 resources, 3 prompts, read-scope archive 403,
 archive/unarchive restore, revoke 401); see
 `docs/reports/2026-12-26-mcp-phase5-analytics-archive-report.md`.
+
+## Hardening sprint (v0.13.0)
+
+- Production refuses to boot with a missing, placeholder, or
+  under-32-character `JWT_SECRET` (explicit `APP_ENV=development|test`
+  uses an ephemeral per-process secret instead of a known fallback).
+  Web and OAuth tokens carry separate `typ` purpose claims.
+- `tracker:write` PATs cannot hard-delete companies/jobs/applications/
+  notes through REST (403 + rejected audit); soft-archive still works.
+  Hard deletion remains a login-session action.
+- `schema.sql` mirrors all 15 models for fresh installs; CI applies it
+  plus every migration to PostgreSQL, then runs backend, MCP, and
+  frontend build jobs (`.github/workflows/ci.yml`).
+- Web CRUD writes shared-service events/audit. Record real employer
+  signals with `POST /applications/{id}/events`
+  (`recruiter_replied`, `interview_invitation_received`,
+  `offer_received`, `rejection_received`, `follow_up_sent`).
+  `median_days_to_first_response` uses those explicit events only;
+  `median_days_to_stage_change` is separate. Stale days use the
+  employer-activity clock — user notes do not reset it.
+- OAuth authorization-code redemption and refresh rotation are atomic
+  conditional updates. Remote `/mcp` enforces `MCP_MAX_BODY_BYTES`
+  (default 256KB, 413) and per-principal/IP rate limiting
+  (`MCP_RATE_LIMIT`, default 120/minute, 429 + `Retry-After`).
+- Local stdio and remote MCP share summary/deadline shapes
+  (`GET /deadlines`) and structured error envelopes.
+- Deploy order: run
+  `migrations/2026-12-26_hardening_event_types.sql` in Supabase first,
+  confirm Render has a strong `JWT_SECRET` and `APP_ENV=production`,
+  then deploy v0.13.0 and live-smoke before closing issue #11.

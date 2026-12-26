@@ -10,16 +10,18 @@ import jwt
 
 logger = logging.getLogger(__name__)
 
-# Dev-only fallback so local runs/tests work without setup. Production
-# (Render) MUST set a real JWT_SECRET env var; tokens signed with the
-# fallback are forgeable by anyone who reads this public repo.
-_DEV_FALLBACK_SECRET = "dev-only-change-me"
-JWT_SECRET = os.getenv("JWT_SECRET", "")
+from app.config import validate_jwt_secret
+
+# Fail closed: outside explicit development/test, a missing, placeholder,
+# or short JWT_SECRET refuses to boot. In development/test an omitted or
+# placeholder secret becomes an ephemeral per-process secret, never a
+# known hardcoded fallback that anyone reading this repo could forge.
+JWT_SECRET = validate_jwt_secret()
 if not JWT_SECRET:
-    JWT_SECRET = _DEV_FALLBACK_SECRET
+    JWT_SECRET = secrets.token_urlsafe(48)
     logger.warning(
-        "JWT_SECRET env not set; using dev-only fallback secret. "
-        "Set JWT_SECRET in production."
+        "JWT_SECRET not configured for development/test; using an "
+        "ephemeral per-process secret (tokens reset on restart)."
     )
 JWT_ALGORITHM = "HS256"
 # 7 days by default: personal tracker, avoids daily re-login.
@@ -58,6 +60,8 @@ def verify_password(password: str, stored: str) -> bool:
 def create_access_token(user_id: int, email: str) -> str:
     now = datetime.now(timezone.utc)
     payload = {
+        "typ": "web_jwt",
+        "token_use": "web_access",
         "sub": str(user_id),
         "email": email,
         "iat": now,
@@ -72,8 +76,13 @@ def decode_access_token(token: str) -> dict | None:
     except jwt.PyJWTError:
         return None
     # OAuth MCP access tokens are audience-bound and must never work as a
-    # web-login session on the REST API.
-    if payload.get("token_use") or payload.get("aud") or payload.get("client_id"):
+    # web-login session on the REST API. Legacy web tokens without typ are
+    # still accepted until they expire; any present purpose must be web.
+    if payload.get("typ") not in (None, "web_jwt"):
+        return None
+    if payload.get("token_use") not in (None, "web_access"):
+        return None
+    if payload.get("aud") or payload.get("client_id"):
         return None
     return payload
 
@@ -107,6 +116,7 @@ def create_oauth_access_token(
     now = datetime.now(timezone.utc)
     expires_at = now + timedelta(minutes=expires_minutes)
     payload = {
+        "typ": "mcp_oauth_access",
         "iss": issuer,
         "aud": resource,
         "sub": str(user_id),
@@ -133,6 +143,8 @@ def decode_oauth_access_token(token: str, *, issuer: str, resource: str) -> dict
     except jwt.PyJWTError:
         return None
     if payload.get("token_use") != "mcp_oauth_access":
+        return None
+    if payload.get("typ") not in (None, "mcp_oauth_access"):
         return None
     return payload
 

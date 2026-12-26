@@ -281,6 +281,36 @@ class ApplicationPatch(BaseModel):
     reason: str | None = Field(default=None, max_length=500)
 
 
+class ApplicationEventType(str, Enum):
+    created = "created"
+    stage_changed = "stage_changed"
+    follow_up_set = "follow_up_set"
+    follow_up_sent = "follow_up_sent"
+    note_added = "note_added"
+    recruiter_replied = "recruiter_replied"
+    interview_invitation_received = "interview_invitation_received"
+    offer_received = "offer_received"
+    rejection_received = "rejection_received"
+
+
+class ApplicationEventIn(BaseModel):
+    """Explicit timeline signal (e.g. a real recruiter reply).
+
+    Employer-response types must only be recorded when the employer
+    actually responded; analytics treats them as first-response evidence.
+    """
+
+    event_type: ApplicationEventType
+    summary: str | None = Field(default=None, max_length=1000)
+
+    @field_validator("summary")
+    @classmethod
+    def _summary(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        return value.strip() or None
+
+
 class ArchiveIn(BaseModel):
     reason: str | None = Field(default=None, max_length=500)
 
@@ -349,6 +379,7 @@ class StatsOut(BaseModel):
     total_companies: int
     total_applications: int
     by_status: dict[str, int]
+    by_stage: dict[str, int] = Field(default_factory=dict)
     upcoming_deadlines_7d: int
     overdue_deadlines: int = 0
     employer_deadlines_due_soon: int = 0
@@ -359,6 +390,7 @@ class StatsOut(BaseModel):
     active_applications: int = 0
     closed_applications: int = 0
     archived_count: int = 0
+    total_applications_including_archived: int = 0
 
 
 class QuickAddIn(BaseModel):

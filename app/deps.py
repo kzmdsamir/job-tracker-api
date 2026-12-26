@@ -12,7 +12,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.database import get_db
-from app.models import ApiToken, User
+from app.models import ApiToken, AuditLog, User
 from app.security import PAT_PREFIX, decode_access_token, hash_personal_access_token
 
 oauth2_scheme = OAuth2PasswordBearer(tokenUrl="/auth/token")
@@ -57,6 +57,21 @@ def _check_pat_rate_limit(token_id: int) -> None:
             headers={"Retry-After": str(_PAT_WINDOW)},
         )
     queue.append(now)
+
+
+_HARD_DELETE_RESOURCES = {
+    "companies": "company",
+    "jobs": "job",
+    "applications": "application",
+    "notes": "note",
+}
+
+
+def _hard_delete_target(path: str) -> tuple[str, str | None] | None:
+    parts = [part for part in path.split("/") if part]
+    if len(parts) == 2 and parts[0] in _HARD_DELETE_RESOURCES:
+        return _HARD_DELETE_RESOURCES[parts[0]], parts[1]
+    return None
 
 
 def _parse_scopes(raw: str) -> list[str]:
@@ -116,6 +131,26 @@ def get_auth_context(
         user = db.get(User, record.user_id)
         if user is None:
             raise _unauthorized("User not found")
+        # Hard deletion is JWT-only. tracker:write (and every MCP PAT)
+        # may soft-archive, but can never destroy records through REST.
+        if request.method == "DELETE":
+            target = _hard_delete_target(request.url.path)
+            if target is not None:
+                resource_type, resource_id = target
+                db.add(AuditLog(
+                    user_id=user.id, actor_type="mcp_pat",
+                    token_id=record.id, token_label=record.label,
+                    action=f"delete_{resource_type}",
+                    resource_type=resource_type, resource_id=resource_id,
+                    outcome="rejected",
+                ))
+                record.last_used_at = now
+                db.commit()
+                raise HTTPException(
+                    403,
+                    "Personal access tokens cannot hard-delete records; "
+                    "use a login session or soft-archive instead",
+                )
         record.last_used_at = now
         db.commit()
         return AuthContext(user=user, auth_type="pat", scopes=scopes, token_id=record.id, token_label=record.label)

@@ -129,6 +129,20 @@ APPLICATION_STATUSES = (
 )
 
 
+APPLICATION_EVENT_TYPES = (
+    "created", "stage_changed", "follow_up_set", "note_added",
+    "note_updated", "application_updated", "recruiter_replied",
+    "follow_up_sent", "archived", "unarchived",
+    "interview_invitation_received", "offer_received",
+    "rejection_received",
+)
+# Explicit employer signals only; user edits/notes are never employer activity.
+EMPLOYER_RESPONSE_EVENT_TYPES = frozenset({
+    "recruiter_replied", "interview_invitation_received",
+    "offer_received", "rejection_received",
+})
+
+
 class Application(Base):
     __tablename__ = "applications"
     __table_args__ = (
@@ -226,7 +240,13 @@ class IdempotencyKey(Base):
 class ApplicationEvent(Base):
     """Business timeline for an application (separate from audit logs)."""
     __tablename__ = "application_events"
-    __table_args__ = (CheckConstraint("event_type IN ('created','stage_changed','follow_up_set','note_added','recruiter_replied','follow_up_sent','archived','unarchived')"),)
+    __table_args__ = (CheckConstraint(
+        "event_type IN ('created','stage_changed','follow_up_set',"
+        "'note_added','note_updated','application_updated',"
+        "'recruiter_replied','follow_up_sent','archived','unarchived',"
+        "'interview_invitation_received','offer_received',"
+        "'rejection_received')"
+    ),)
 
     id: Mapped[int] = mapped_column(PK, primary_key=True)
     user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)

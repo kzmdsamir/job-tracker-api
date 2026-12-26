@@ -19,7 +19,10 @@ from typing import Any
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session, joinedload
 
-from app.models import APPLICATION_STATUSES, Application, ApplicationEvent, Job, User
+from app.models import (
+    APPLICATION_STATUSES, EMPLOYER_RESPONSE_EVENT_TYPES, Application,
+    ApplicationEvent, Job, User,
+)
 from app.services import tracker_service as svc
 
 STAGE_ORDER = {
@@ -27,7 +30,14 @@ STAGE_ORDER = {
     "offer": 4, "accepted": 5,
 }
 PAST_APPLIED = {"screening", "interview", "offer", "accepted", "rejected"}
-QUALIFYING_ACTIVITY = {"recruiter_replied", "note_added", "stage_changed"}
+# Employer clock: explicit employer-response events only. User notes,
+# follow-up edits, and stage edits are user activity and never reset it.
+EMPLOYER_ACTIVITY = EMPLOYER_RESPONSE_EVENT_TYPES
+USER_ACTIVITY = {
+    "created", "stage_changed", "follow_up_set", "follow_up_sent",
+    "note_added", "note_updated", "application_updated",
+    "archived", "unarchived",
+}
 
 
 def _ratio(numerator: int, denominator: int) -> dict[str, Any]:
@@ -91,7 +101,7 @@ def _responded(application: Application, events: list[ApplicationEvent]) -> bool
     reached = _reached_stages(application, events)
     if reached & PAST_APPLIED:
         return True
-    return any(e.event_type == "recruiter_replied" for e in events)
+    return any(e.event_type in EMPLOYER_RESPONSE_EVENT_TYPES for e in events)
 
 
 def _stale_applications(
@@ -103,11 +113,17 @@ def _stale_applications(
     for application in applications:
         if application.archived_at is not None or application.status != "applied":
             continue
-        last = _cohort_date(application, user)
+        applied = _cohort_date(application, user)
+        employer_last = applied
+        user_last = applied
         for event in events_by_app.get(application.id, []):
-            if event.event_type in QUALIFYING_ACTIVITY:
-                last = max(last, _event_date(event, user))
-        days = (today - last).days
+            event_day = _event_date(event, user)
+            if event.event_type in EMPLOYER_ACTIVITY:
+                employer_last = max(employer_last, event_day)
+            if event.event_type in USER_ACTIVITY:
+                user_last = max(user_last, event_day)
+        last = employer_last
+        days = (today - employer_last).days
         if days >= stale_days:
             clean = svc.application_dict(application)
             stale.append({
@@ -117,7 +133,16 @@ def _stale_applications(
                 "company": clean["job"]["company"],
                 "stage": application.status,
                 "applied_date": clean["applied_date"],
-                "last_activity_date": last.isoformat(),
+                "last_activity_date": employer_last.isoformat(),
+                "last_employer_activity_date": employer_last.isoformat(),
+                "days_since_employer_activity": days,
+                "last_user_activity_date": user_last.isoformat(),
+                "days_since_last_user_activity": (today - user_last).days,
+                "stale_basis": (
+                    "days since applied date or last explicit "
+                    "employer-response event; user notes/edits do not "
+                    "reset this clock"
+                ),
                 "days_stale": days,
                 "next_step": application.next_step,
                 "follow_up_due_at": clean["follow_up_due_at"],
@@ -205,19 +230,32 @@ def get_pipeline_analytics(
             "applications_submitted": count,
         })
 
-    reply_days: list[int] = []
-    for application in cohort:
-        if application.applied_at is None:
-            continue
-        first = None
-        for event in events_by_app.get(application.id, []):
-            if event.event_type == "stage_changed" and event.to_stage in PAST_APPLIED:
+    def _median_first_days(event_types, *, stage_filter=False):
+        values: list[int] = []
+        for application in cohort:
+            if application.applied_at is None:
+                continue
+            first = None
+            for event in events_by_app.get(application.id, []):
+                if event.event_type not in event_types:
+                    continue
+                if stage_filter and event.to_stage not in PAST_APPLIED:
+                    continue
                 delta = (_event_date(event, user) - application.applied_at).days
                 if delta >= 0 and (first is None or delta < first):
                     first = delta
-        if first is not None:
-            reply_days.append(first)
-    median_reply = statistics.median(reply_days) if reply_days else None
+            if first is not None:
+                values.append(first)
+        return (statistics.median(values) if values else None), len(values)
+
+    # Stage edits are user-recorded progression, not employer replies.
+    median_stage, stage_sample = _median_first_days(
+        {"stage_changed"}, stage_filter=True
+    )
+    # First response is strictly explicit employer-response events.
+    median_reply, reply_sample = _median_first_days(
+        EMPLOYER_RESPONSE_EVENT_TYPES
+    )
 
     def breakdown(key_fn, keys: list[str] | None = None) -> list[dict[str, Any]]:
         buckets: dict[str, list[Application]] = defaultdict(list)
@@ -271,9 +309,19 @@ def get_pipeline_analytics(
         "stale_applications": stale_items,
         "stale_total": stale_total,
         "weekly_velocity": velocity,
+        "median_days_to_stage_change": median_stage,
+        "median_stage_change_sample_size": stage_sample,
+        "median_stage_change_status": (
+            "ok" if stage_sample else "insufficient_data"
+        ),
         "median_days_to_first_response": median_reply,
-        "median_sample_size": len(reply_days),
-        "median_status": "ok" if reply_days else "insufficient_data",
+        "median_first_response_sample_size": reply_sample,
+        "median_first_response_status": (
+            "ok" if reply_sample else "insufficient_data"
+        ),
+        # Backward-compatible aliases now describe first response only.
+        "median_sample_size": reply_sample,
+        "median_status": "ok" if reply_sample else "insufficient_data",
         "work_mode_breakdown": work_modes,
         "tag_breakdown": tags,
         "methodology": (
@@ -281,7 +329,10 @@ def get_pipeline_analytics(
             "application_events. Cohort date is applied_at, else created "
             "date in the user timezone. Archived rows are excluded from "
             "active metrics. Rates show exact numerator/denominator; "
-            "insufficient_data means the denominator is zero."
+            "insufficient_data means the denominator is zero. Median "
+            "first response uses explicit employer-response events only; "
+            "median stage change is reported separately. Stale days use "
+            "the employer-activity clock (user notes do not reset it)."
         ),
         "untrusted_text_fields": ["stale_applications[].title",
                                   "stale_applications[].next_step"],
@@ -345,7 +396,7 @@ def get_daily_triage(
     for item in upcoming_follow:
         add(4, "Do the scheduled follow-up", item, item.get("follow_up_due_at"))
     for item in stale_items:
-        add(5, f"Follow up or archive: no movement for {item['days_stale']} days",
+        add(5, f"Follow up or archive: no employer response for {item['days_stale']} days",
             item, item.get("follow_up_due_at"))
     actions.sort(key=lambda a: (a["priority"], a["due_date"] or "9999-12-31",
                                 a["application_id"] or 0))
@@ -358,7 +409,7 @@ def get_daily_triage(
         f"- Overdue employer deadlines: {len(overdue_employer)}",
         f"- Employer deadlines in 0-7 days: {len(upcoming_employer)}",
         f"- Follow-ups in 0-3 days: {len(upcoming_follow)}",
-        f"- Stale applications (>={bounded_stale}d no movement): {stale_total}",
+        f"- Stale applications (>={bounded_stale}d no employer response): {stale_total}",
     ]
     if recommended:
         lines.append("- Top actions:")

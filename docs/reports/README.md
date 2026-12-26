@@ -22,3 +22,4 @@ Naming: `YYYY-MM-DD-<topic>-report.md`, newest first.
 | 2026-12-24 | [Day 7 review](2026-12-24-day7-review-report.md) | Isolation + rate limit, 20 tests |
 | 2026-12-24 | [Day 6 frontend deploy](2026-12-24-day6-frontend-deploy-report.md) | Frontend 200, API v0.6.0 + DB ok |
 | 2026-12-24 | [Live API test](2026-12-24-live-api-test-report.md) | 39/39 passed, v0.5.0 |
+| 2026-12-26 | [P0/P1 hardening sprint](2026-12-26-hardening-sprint-report.md) | JWT fail-closed, PAT delete block, schema sync, analytics honesty, OAuth atomicity, /mcp limits, parity, CI; prod pending |

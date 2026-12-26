@@ -20,12 +20,30 @@ DEFAULT_LIMIT = 20
 _RETRY_STATUSES = {502, 503, 504}
 
 
+_ERROR_CODES = {
+    400: "bad_request", 401: "unauthorized", 403: "forbidden",
+    404: "not_found", 409: "conflict", 413: "payload_too_large",
+    422: "validation_error", 429: "rate_limited", 503: "unavailable",
+}
+
+
+def error_envelope(status_code: int | None, message: str) -> dict[str, Any]:
+    """Same structured error shape as remote /mcp."""
+    status = int(status_code or 503)
+    return {"error": {
+        "code": _ERROR_CODES.get(status, "error"),
+        "message": message,
+        "status": status,
+    }}
+
+
 class TrackerError(RuntimeError):
     """Safe, user-facing API error. Never includes the PAT."""
 
     def __init__(self, message: str, status_code: int | None = None):
         super().__init__(message)
         self.status_code = status_code
+        self.envelope = error_envelope(status_code, message)
 
 
 def _clamp_limit(limit: int) -> int:
@@ -103,6 +121,21 @@ def _application(
     }
 
 
+def _response_error(response: httpx.Response) -> TrackerError:
+    detail = "Job Tracker API request failed"
+    try:
+        payload = response.json()
+        if isinstance(payload, dict):
+            error = payload.get("error")
+            if isinstance(error, dict) and error.get("message"):
+                detail = str(error["message"])[:300]
+            elif payload.get("detail"):
+                detail = str(payload["detail"])[:300]
+    except ValueError:
+        pass
+    return TrackerError(detail, response.status_code)
+
+
 class JobTrackerClient:
     def __init__(
         self,
@@ -162,14 +195,7 @@ class JobTrackerClient:
                     await asyncio.sleep(0.5 * (2**attempt))
                     continue
                 if response.status_code >= 400:
-                    detail = "Job Tracker API request failed"
-                    try:
-                        payload = response.json()
-                        if isinstance(payload, dict) and payload.get("detail"):
-                            detail = str(payload["detail"])[:300]
-                    except ValueError:
-                        pass
-                    raise TrackerError(detail, response.status_code)
+                    raise _response_error(response)
                 try:
                     return response.json()
                 except ValueError as exc:
@@ -207,14 +233,7 @@ class JobTrackerClient:
                 return {"status": "uncertain", "idempotency_key": idempotency_key,
                         "message": "Write outcome is uncertain (gateway error). Do not claim success or blindly re-create; verify current state first, and retry only with the exact same Idempotency-Key."}
             if response.status_code >= 400:
-                detail = "Job Tracker API request failed"
-                try:
-                    data = response.json()
-                    if isinstance(data, dict) and data.get("detail"):
-                        detail = str(data["detail"])[:300]
-                except ValueError:
-                    pass
-                raise TrackerError(detail, response.status_code)
+                raise _response_error(response)
             try:
                 data = response.json()
             except ValueError as exc:
@@ -302,18 +321,17 @@ class JobTrackerClient:
             return ZoneInfo("Asia/Dhaka")
 
     async def get_pipeline_summary(self) -> dict[str, Any]:
+        """Exact remote get_pipeline_summary shape, plus legacy aliases."""
         data = await self._get("/stats")
-        return {
+        by_stage = data.get("by_stage") or data.get("by_status") or {}
+        summary = {
             "total_jobs": data.get("total_jobs", 0),
             "total_companies": data.get("total_companies", 0),
             "total_applications": data.get("total_applications", 0),
-            "active_applications": data.get("active_applications", 0),
-            "closed_applications": data.get("closed_applications", 0),
-            "by_stage": data.get("by_status") or {},
-            "upcoming_job_deadlines_0_7_days": data.get(
-                "upcoming_deadlines_7d", 0
-            ),
-            "overdue_job_deadlines": data.get("overdue_deadlines", 0),
+            "by_status": by_stage,
+            "by_stage": by_stage,
+            "upcoming_deadlines_7d": data.get("upcoming_deadlines_7d", 0),
+            "overdue_deadlines": data.get("overdue_deadlines", 0),
             "employer_deadlines_due_soon": data.get(
                 "employer_deadlines_due_soon",
                 data.get("upcoming_deadlines_7d", 0),
@@ -324,13 +342,24 @@ class JobTrackerClient:
             "follow_ups_due_soon": data.get("follow_ups_due_soon", 0),
             "follow_ups_overdue": data.get("follow_ups_overdue", 0),
             "timezone": data.get("timezone") or "Asia/Dhaka",
-            "follow_up_due_at_persisted": True,
-            "note": (
-                "Counts only. Employer deadlines and personal follow-ups "
-                "are reported separately; response-rate analytics require "
-                "application event history."
+            "active_applications": data.get("active_applications", 0),
+            "closed_applications": data.get("closed_applications", 0),
+            "archived_count": data.get("archived_count", 0),
+            "total_applications_including_archived": data.get(
+                "total_applications_including_archived",
+                data.get("total_applications", 0) + data.get("archived_count", 0),
             ),
         }
+        # Backward-compatible local aliases.
+        summary["upcoming_job_deadlines_0_7_days"] = summary["upcoming_deadlines_7d"]
+        summary["overdue_job_deadlines"] = summary["overdue_deadlines"]
+        summary["follow_up_due_at_persisted"] = True
+        summary["note"] = (
+            "Counts only. Employer deadlines and personal follow-ups "
+            "are reported separately; response-rate analytics require "
+            "application event history."
+        )
+        return summary
 
     async def search_applications(
         self,
@@ -418,6 +447,32 @@ class JobTrackerClient:
         }
 
     async def get_upcoming_deadlines(
+        self,
+        days_ahead: int = 7,
+        include_overdue: bool = True,
+        limit: int = DEFAULT_LIMIT,
+    ) -> dict[str, Any]:
+        """Exact remote shape via GET /deadlines (shared service)."""
+        bounded_days = max(0, min(int(days_ahead), 90))
+        bounded_limit = _clamp_limit(limit)
+        try:
+            data = await self._get("/deadlines", {
+                "days_ahead": bounded_days,
+                "include_overdue": "true" if include_overdue else "false",
+                "limit": bounded_limit,
+            })
+        except TrackerError as exc:
+            if exc.status_code != 404:
+                raise
+            # Older backend without /deadlines: legacy multi-call shape.
+            return await self._get_upcoming_deadlines_legacy(
+                days_ahead=bounded_days,
+                include_overdue=include_overdue,
+                limit=bounded_limit,
+            )
+        return data if isinstance(data, dict) else {"result": data}
+
+    async def _get_upcoming_deadlines_legacy(
         self,
         days_ahead: int = 7,
         include_overdue: bool = True,

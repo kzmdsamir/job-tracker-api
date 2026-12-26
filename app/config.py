@@ -96,3 +96,83 @@ def oauth_refresh_token_days() -> int:
     except ValueError:
         value = 30
     return max(1, min(value, 90))
+
+
+# ------------------------------------------------------------- hardening
+DEV_ENVIRONMENTS = {"development", "dev", "test", "testing", "local"}
+KNOWN_JWT_PLACEHOLDERS = {
+    "dev-only-change-me",
+    "change-me",
+    "changeme",
+    "replace-me",
+    "replace-with-a-long-random-secret",
+    "local_dev_only_change_me",
+    "secret",
+    "jwt-secret",
+    "your-secret",
+    "your-jwt-secret",
+}
+
+
+def app_environment() -> str:
+    """Explicit environment; unset is treated as production (fail closed)."""
+    return (
+        os.getenv("APP_ENV") or os.getenv("ENVIRONMENT") or ""
+    ).strip().lower()
+
+
+def is_dev_environment(environment: str | None = None) -> bool:
+    env = app_environment() if environment is None else environment.strip().lower()
+    return env in DEV_ENVIRONMENTS
+
+
+def jwt_secret_problem(secret: str | None) -> str | None:
+    value = (secret or "").strip()
+    if not value:
+        return "JWT_SECRET is missing or empty"
+    if value.lower() in KNOWN_JWT_PLACEHOLDERS:
+        return "JWT_SECRET is a known development placeholder"
+    if len(value) < 32:
+        return "JWT_SECRET must be at least 32 characters"
+    return None
+
+
+def validate_jwt_secret(
+    secret: str | None = None, environment: str | None = None
+) -> str:
+    """Return a usable secret or raise in non-development environments.
+
+    Development/test may omit the secret; the caller substitutes an
+    ephemeral per-process secret in that case (never a known fallback).
+    """
+    value = os.getenv("JWT_SECRET", "") if secret is None else secret
+    problem = jwt_secret_problem(value)
+    if problem is None:
+        return value.strip()
+    if is_dev_environment(environment):
+        return ""
+    env = app_environment() if environment is None else environment
+    raise RuntimeError(
+        f"Refusing to start: {problem}. Set a long random JWT_SECRET "
+        f"(APP_ENV/ENVIRONMENT={env or 'unset/production'})."
+    )
+
+
+def _bounded_env_int(name: str, default: int, minimum: int, maximum: int) -> int:
+    try:
+        value = int(os.getenv(name, str(default)))
+    except ValueError:
+        value = default
+    return max(minimum, min(value, maximum))
+
+
+def mcp_max_body_bytes() -> int:
+    return _bounded_env_int("MCP_MAX_BODY_BYTES", 256 * 1024, 1024, 10 * 1024 * 1024)
+
+
+def mcp_rate_limit() -> int:
+    return _bounded_env_int("MCP_RATE_LIMIT", 120, 1, 100_000)
+
+
+def mcp_rate_window_seconds() -> int:
+    return _bounded_env_int("MCP_RATE_WINDOW_SECONDS", 60, 1, 3600)

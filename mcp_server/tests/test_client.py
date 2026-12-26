@@ -154,6 +154,9 @@ def test_phase2_deadlines_are_separate_sections():
     def handler(request):
         path = request.url.path
         params = dict(request.url.params)
+        if path == "/deadlines":
+            # Older backend: client must fall back to legacy multi-call.
+            return httpx.Response(404, json={"detail": "Not Found"})
         if path == "/auth/me":
             return httpx.Response(
                 200,

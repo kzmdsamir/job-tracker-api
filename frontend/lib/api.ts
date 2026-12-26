@@ -56,7 +56,7 @@ export async function api<T>(path:string, token?:string|null, options:RequestIni
 
 /* Phase 5 — event-backed analytics */
 export interface Ratio { numerator:number; denominator:number; rate:number|null; display:string; status:string }
-export interface StaleApplication { application_id:number; job_id:number; title:string; company:{id:number;name:string}|null; stage:string; applied_date:string|null; last_activity_date:string; days_stale:number; next_step:string|null; follow_up_due_at:string|null }
+export interface StaleApplication { application_id:number; job_id:number; title:string; company:{id:number;name:string}|null; stage:string; applied_date:string|null; last_activity_date:string; last_employer_activity_date:string; days_since_employer_activity:number; last_user_activity_date:string; days_since_last_user_activity:number; stale_basis:string; days_stale:number; next_step:string|null; follow_up_due_at:string|null }
 export interface AnalyticsOverview {
   today:string; timezone:string; window_days:number|string; stale_days:number;
   cohort_size:number; applied_cohort_size:number; archived_count:number;
@@ -66,7 +66,7 @@ export interface AnalyticsOverview {
   overall_response_rate:Ratio;
   stale_applications:StaleApplication[]; stale_total:number;
   weekly_velocity:{week_start:string;week_end:string;applications_submitted:number}[];
-  median_days_to_first_response:number|null; median_sample_size:number; median_status:string;
+  median_days_to_stage_change:number|null; median_stage_change_sample_size:number; median_stage_change_status:string; median_days_to_first_response:number|null; median_first_response_sample_size:number; median_first_response_status:string; median_sample_size:number; median_status:string;
   work_mode_breakdown:{key:string;count:number;responded:number;response_rate:Ratio}[];
   tag_breakdown:{key:string;count:number;responded:number;response_rate:Ratio}[];
   methodology:string;

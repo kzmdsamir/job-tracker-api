@@ -34,6 +34,7 @@ from app.schemas import (
     NoteIn,
     NoteOut,
     NotePatch,
+    ApplicationEventIn,
     ApplicationEventOut,
     Page,
     QuickAddIn,
@@ -90,6 +91,10 @@ def _record_event(db, user, application_id, event_type, summary, from_stage=None
 
 def _record_audit(db, context, action, resource_type, resource_id=None, outcome="success"):
     return svc.record_audit(db, svc.Actor.from_auth_context(context), action, resource_type, resource_id, outcome)
+
+
+def _actor(context: AuthContext):
+    return svc.Actor.from_auth_context(context)
 
 
 def _service_call(fn, *args, **kwargs):
@@ -262,17 +267,9 @@ def revoke_api_token(
 def create_company(
     data: CompanyIn,
     db: Session = Depends(get_db),
-    user: User = Depends(get_current_user),
+    context: AuthContext = Depends(get_auth_context),
 ):
-    company = Company(user_id=user.id, **data.model_dump())
-    db.add(company)
-    try:
-        db.commit()
-    except IntegrityError:
-        db.rollback()
-        raise HTTPException(409, "Company with same name+location exists")
-    db.refresh(company)
-    return company
+    return _service_call(svc.create_company, db, context.user, data, _actor(context))
 
 
 @companies_router.get("", response_model=Page[CompanyOut])
@@ -314,28 +311,20 @@ def patch_company(
     company_id: int,
     data: CompanyPatch,
     db: Session = Depends(get_db),
-    user: User = Depends(get_current_user),
+    context: AuthContext = Depends(get_auth_context),
 ):
-    company = _get_company(db, company_id, user)
-    for key, value in data.model_dump(exclude_unset=True).items():
-        setattr(company, key, value)
-    try:
-        db.commit()
-    except IntegrityError:
-        db.rollback()
-        raise HTTPException(409, "Company with same name+location exists")
-    db.refresh(company)
-    return company
+    return _service_call(
+        svc.patch_company, db, context.user, company_id, data, _actor(context)
+    )
 
 
 @companies_router.delete("/{company_id}", status_code=204)
 def delete_company(
     company_id: int,
     db: Session = Depends(get_db),
-    user: User = Depends(get_current_user),
+    context: AuthContext = Depends(get_auth_context),
 ):
-    db.delete(_get_company(db, company_id, user))
-    db.commit()
+    _service_call(svc.delete_company, db, context.user, company_id, _actor(context))
 
 
 # ---------------------------------------------------------------- jobs
@@ -347,18 +336,9 @@ def _own_job(db: Session, job_id: int, user: User) -> Job:
 def create_job(
     data: JobIn,
     db: Session = Depends(get_db),
-    user: User = Depends(get_current_user),
+    context: AuthContext = Depends(get_auth_context),
 ):
-    if data.company_id is not None:
-        _get_company(db, data.company_id, user)
-    values = data.model_dump()
-    if values.get("work_mode") is not None:
-        values["work_mode"] = values["work_mode"].value
-    job = Job(user_id=user.id, **values)
-    db.add(job)
-    db.commit()
-    db.refresh(job)
-    return _own_job(db, job.id, user)
+    return _service_call(svc.create_job, db, context.user, data, _actor(context))
 
 
 
@@ -460,10 +440,9 @@ def patch_job(
 def delete_job(
     job_id: int,
     db: Session = Depends(get_db),
-    user: User = Depends(get_current_user),
+    context: AuthContext = Depends(get_auth_context),
 ):
-    db.delete(_own_job(db, job_id, user))
-    db.commit()
+    _service_call(svc.delete_job, db, context.user, job_id, _actor(context))
 
 
 # ---------------------------------------------------------------- applications
@@ -475,26 +454,11 @@ def _own_application(db: Session, application_id: int, user: User) -> Applicatio
 def create_application(
     data: ApplicationIn,
     db: Session = Depends(get_db),
-    user: User = Depends(get_current_user),
+    context: AuthContext = Depends(get_auth_context),
 ):
-    _own_job(db, data.job_id, user)
-    applied_at = data.applied_at
-    if data.status == ApplicationStatus.applied and applied_at is None:
-        applied_at = today_for_user(user)
-    application = Application(
-        job_id=data.job_id,
-        status=data.status.value,
-        applied_at=applied_at,
-        follow_up_due_at=data.follow_up_due_at,
-        next_step=data.next_step,
+    return _service_call(
+        svc.create_application, db, context.user, data, _actor(context)
     )
-    db.add(application)
-    try:
-        db.commit()
-    except IntegrityError:
-        db.rollback()
-        raise HTTPException(409, "Application already exists for this job")
-    return _own_application(db, application.id, user)
 
 
 @applications_router.get("", response_model=Page[ApplicationOut])
@@ -550,6 +514,22 @@ def list_application_events(
     return _page(items, total, skip, limit)
 
 
+@applications_router.post(
+    "/{application_id}/events", response_model=ApplicationEventOut, status_code=201
+)
+def create_application_event(
+    application_id: int,
+    data: ApplicationEventIn,
+    db: Session = Depends(get_db),
+    context: AuthContext = Depends(get_auth_context),
+):
+    """Record an explicit signal, e.g. recruiter_replied / follow_up_sent."""
+    return _service_call(
+        svc.record_application_event, db, context.user, application_id,
+        data.event_type.value, _actor(context), summary=data.summary,
+    )
+
+
 @applications_router.patch("/{application_id}", response_model=ApplicationOut)
 def patch_application(
     application_id: int,
@@ -592,10 +572,11 @@ def unarchive_application(
 def delete_application(
     application_id: int,
     db: Session = Depends(get_db),
-    user: User = Depends(get_current_user),
+    context: AuthContext = Depends(get_auth_context),
 ):
-    db.delete(_own_application(db, application_id, user))
-    db.commit()
+    _service_call(
+        svc.delete_application, db, context.user, application_id, _actor(context)
+    )
 
 
 # ---------------------------------------------------------------- notes
@@ -630,15 +611,7 @@ def list_notes(
 
 
 def _own_note(db: Session, note_id: int, user: User) -> Note:
-    note = db.scalar(
-        select(Note)
-        .join(Application, Note.application_id == Application.id)
-        .join(Job, Application.job_id == Job.id)
-        .where(Note.id == note_id, Job.user_id == user.id)
-    )
-    if note is None:
-        raise HTTPException(404, "Note not found")
-    return note
+    return _service_call(svc.own_note, db, note_id, user)
 
 
 @notes_router.patch("/{note_id}", response_model=NoteOut)
@@ -646,23 +619,20 @@ def patch_note(
     note_id: int,
     data: NotePatch,
     db: Session = Depends(get_db),
-    user: User = Depends(get_current_user),
+    context: AuthContext = Depends(get_auth_context),
 ):
-    note = _own_note(db, note_id, user)
-    note.body = data.body
-    db.commit()
-    db.refresh(note)
-    return note
+    return _service_call(
+        svc.patch_note, db, context.user, note_id, data.body, _actor(context)
+    )
 
 
 @notes_router.delete("/{note_id}", status_code=204)
 def delete_note(
     note_id: int,
     db: Session = Depends(get_db),
-    user: User = Depends(get_current_user),
+    context: AuthContext = Depends(get_auth_context),
 ):
-    db.delete(_own_note(db, note_id, user))
-    db.commit()
+    _service_call(svc.delete_note, db, context.user, note_id, _actor(context))
 
 
 # ---------------------------------------------------------------- stats
@@ -671,6 +641,21 @@ def stats(
     db: Session = Depends(get_db), user: User = Depends(get_current_user)
 ):
     return svc.get_pipeline_summary(db, user)
+
+
+@stats_router.get("/deadlines")
+def deadlines(
+    days_ahead: int = Query(7, ge=0, le=90),
+    include_overdue: bool = True,
+    limit: int = Query(20, ge=1, le=50),
+    db: Session = Depends(get_db),
+    user: User = Depends(get_current_user),
+):
+    """Same shape as MCP get_upcoming_deadlines (stdio/remote parity)."""
+    return svc.get_upcoming_deadlines(
+        db, user, days_ahead=days_ahead,
+        include_overdue=include_overdue, limit=limit,
+    )
 
 
 # ---------------------------------------------------------------- analytics

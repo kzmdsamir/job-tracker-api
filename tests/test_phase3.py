@@ -104,7 +104,10 @@ def test_quick_add_idempotency_duplicates_events_audit(client):
 
     events = client.get(f"/applications/{body['application_id']}/events", headers=pat)
     assert events.status_code == 200
-    assert events.json()["items"][0]["event_type"] == "created"
+    # Initial note is now part of complete event history (newest first).
+    assert [e["event_type"] for e in events.json()["items"]] == [
+        "note_added", "created",
+    ]
 
     db = TestingSession()
     audits = db.scalars(select(AuditLog)).all()
@@ -160,7 +163,8 @@ def test_user_isolation_and_write_events(client):
 
     events = client.get(f"/applications/{app_id}/events?limit=10", headers=a).json()
     types = [e["event_type"] for e in events["items"]]
-    assert types[0] == "note_added"
+    assert types[0] == "application_updated"  # job-details edit, newest
+    assert "note_added" in types
     assert "follow_up_set" in types and "stage_changed" in types and "created" in types
     stage_event = next(e for e in events["items"] if e["event_type"] == "stage_changed")
     assert stage_event["from_stage"] == "applied" and stage_event["to_stage"] == "screening"
