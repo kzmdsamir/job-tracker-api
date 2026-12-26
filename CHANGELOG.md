@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.13.2](https://github.com/kzmdsamir/job-tracker-api/compare/v0.13.1...v0.13.2) (2026-12-26)
+
+
+### Bug Fixes
+
+* **ui-ux:** desktop pipeline cards, archive pill, analytics header, mobile Companies nav, issue [#17](https://github.com/kzmdsamir/job-tracker-api/issues/17) ([c99fcf9](https://github.com/kzmdsamir/job-tracker-api/commit/c99fcf9ab5dc48dcf63a8a6e5ab918c65f149f4e))
+* **ui-ux:** move Archived control inside Jobs Filters panel, issue [#19](https://github.com/kzmdsamir/job-tracker-api/issues/19) ([8092809](https://github.com/kzmdsamir/job-tracker-api/commit/80928090f08ea66ebfe676c40331af6a4f386c1d))
+
 ## [0.13.1](https://github.com/kzmdsamir/job-tracker-api/compare/v0.13.0...v0.13.1) (2026-12-26)
 
 
