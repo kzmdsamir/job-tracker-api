@@ -250,33 +250,23 @@ export default function SettingsView({ token, user, toast, onLogout }: { token: 
           <span className="emptyMark" aria-hidden="true"><Icon d={icons.shield} size={20} /></span>
           <div>
             <h2 id="agents-heading">Connected AI Agents &amp; Tokens</h2>
-            <p className="sub">
-              Let an AI agent read or update your pipeline over MCP. Remote agents sign in
-              with OAuth; local agents use a personal access token (PAT). Revoke anything
-              you no longer use — access stops immediately.
-            </p>
+            <p className="sub">Connect an AI tool over MCP — remote via OAuth, local via a PAT.</p>
           </div>
         </div>
 
         
-        <details className="settingsHow">
-          <summary>How it works</summary>
-          <p>One backend, three doors: <b>Web App</b> (this browser), <b>Remote MCP</b> (<span className="mono">/mcp</span>, OAuth 2.1 for any AI tool), and <b>Local MCP</b> (<span className="mono">stdio</span>, a PAT on your machine). Logging out signs out this browser only; revoking below disconnects an AI tool. First call after idle may take ~30–45s to wake the free-tier server.</p>
-        </details>
 
         <div className="settingsOverview">
           <div className="settingsOverviewMain">
             <small>Remote MCP endpoint</small>
-            <span className="mono breakAll">{MCP_URL}</span>
+            <span className="mono breakAll endpointUrl">{MCP_URL}</span>
             <span className="chipRow">
-              <span className="chip tech">Transport: Streamable HTTP</span>
-              <span className="chip tech">Auth: OAuth 2.1 + PKCE</span>
-              <span className="chip tech">Status: Configured</span>
+              <span className="chip tech">Streamable HTTP</span>
+              <span className="chip tech">OAuth 2.1</span>
             </span>
-            <small>Remote OAuth does not require copying or pasting a Personal Access Token. “Configured” only means the endpoint is set — a tool is connected after you approve its sign-in.</small>
           </div>
           <button type="button" className="btn quiet small" onClick={() => void onCopy("mcp-url", MCP_URL, "MCP endpoint")}>
-            <Icon d={copied === "mcp-url" ? icons.check : icons.copy} size={14} />{copied === "mcp-url" ? "Copied" : "Copy endpoint"}
+            <Icon d={copied === "mcp-url" ? icons.check : icons.copy} size={14} />{copied === "mcp-url" ? "Copied" : "Copy"}
           </button>
         </div>
 
@@ -304,7 +294,6 @@ export default function SettingsView({ token, user, toast, onLogout }: { token: 
             <small>Everything in Read-only, plus create applications, move stages, set follow-ups, add notes and archive. Still no hard delete via MCP.</small>
           </button>
         </div>
-        <p className="sub settingsScopeNote">The browser OAuth consent screen is the final authority for granted permissions; editing config alone does not grant scopes. Selected: <span className="mono">{scopesFor(scopeSel)}</span></p>
         </div>
         </div>
 
@@ -380,6 +369,19 @@ export default function SettingsView({ token, user, toast, onLogout }: { token: 
             </div>
           </>
         )}
+
+        <details className="settingsHow">
+          <summary>How MCP &amp; OAuth work</summary>
+          <p>One backend, three doors: <b>Web App</b> (this browser), <b>Remote MCP</b> (<span className="mono">/mcp</span>, OAuth 2.1 for any AI tool), and <b>Local MCP</b> (<span className="mono">stdio</span>, a PAT on your machine). Remote OAuth does not require copying or pasting a Personal Access Token — a tool is connected only after you approve its sign-in. First call after idle may take ~30–45s to wake the free-tier server.</p>
+        </details>
+        <details className="settingsHow">
+          <summary>Security &amp; permission details</summary>
+          <p>The browser OAuth consent screen is the final authority for granted permissions; editing config alone does not grant scopes. Selected: <span className="mono">{scopesFor(scopeSel)}</span>. Logging out signs out this browser only and never revokes AI tokens; revoking a PAT or connected app stops that tool immediately. MCP has no hard delete.</p>
+        </details>
+        <details className="settingsHow">
+          <summary>Troubleshooting</summary>
+          <p>Authentication required: sign in again from your AI tool and approve. Callback failed: retry — 127.0.0.1 and localhost are different redirects. Insufficient permissions: reconnect and approve Read + Write. Cold start: open <span className="mono">{API_URL}/health</span> first (~30–45s). Client-specific fixes are under each client tab above.</p>
+        </details>
 
       </section>
       )}

@@ -1,7 +1,7 @@
 "use client";
 import { useRef, useState } from "react";
 import type { Application, Status } from "../lib/api";
-import { deadlineInfo, extractTech, fmtDateShort, fmtSalary, hashHue, companyInitials, inferWorkMode } from "../lib/utils";
+import { deadlineInfo, extractTech, fmtDateShort, fmtSalary, hashHue, companyInitials, inferWorkMode, relDays } from "../lib/utils";
 import { toDisplayWorkMode } from "../lib/extrasSync";
 import { Icon, PortalMenu, StatusPillSelect, icons } from "./ui";
 
@@ -24,9 +24,17 @@ export default function JobCard({ app, actions, dragging, onDragStart, onDragEnd
   const job = app.job;
   const companyName = job?.company?.name || "No company";
   const hue = hashHue(companyName);
-  const tech = extractTech(job?.title || "", job?.tags || []);
+  const workModeRaw = toDisplayWorkMode(job?.work_mode) || inferWorkMode(job?.location || null);
+  // Dedupe: work style / location words never reappear as tag pills.
+  const tech = extractTech(job?.title || "", job?.tags || []).filter((t) => {
+    const l = t.toLowerCase();
+    return !["remote", "hybrid", "onsite", "on-site"].includes(l)
+      && l !== (workModeRaw || "").toLowerCase()
+      && l !== (job?.location || "").toLowerCase();
+  });
   const salary = job ? fmtSalary(job.salary_min, job.salary_max, job.currency || undefined) : null;
-  const workMode = toDisplayWorkMode(job?.work_mode) || inferWorkMode(job?.location || null);
+  const workMode = workModeRaw;
+  const followOverdue = app.follow_up_due_at ? relDays(app.follow_up_due_at) < 0 : false;
   const dl = job?.deadline ? deadlineInfo(job.deadline) : null;
 
   return (
@@ -41,6 +49,7 @@ export default function JobCard({ app, actions, dragging, onDragStart, onDragEnd
           <h3>{job?.title || `Job #${app.job_id}`}</h3>
           <p>{companyName}</p>
         </div>
+        <div className="cardSide">
         <div className="cardMenu">
           <button ref={menuBtnRef} type="button" className="iconBtn small dotsBtn" aria-label={`Actions for ${job?.title || "job"}`} aria-haspopup="menu" aria-expanded={menu} onClick={() => setMenu(!menu)}>
             <Icon d={icons.dots} />
@@ -53,16 +62,18 @@ export default function JobCard({ app, actions, dragging, onDragStart, onDragEnd
               <button type="button" role="menuitem" className="menuItem dangerItem" onClick={() => { setMenu(false); actions.onDelete(app); }}><Icon d={icons.trash} size={14} />Delete</button>
           </PortalMenu>
         </div>
+        {salary && <span className="cardSalary mono" title={`Salary ${salary}`}>{salary}</span>}
+        </div>
       </div>
 
-      {(job?.location || workMode || salary || tech.length > 0) && (
-        <div className="chipRow cardMeta">
-          {job?.location && <span className="chip chipLoc" title={job.location}><Icon d={icons.pin} size={11} />{job.location}</span>}
-          {workMode && workMode.toLowerCase() !== (job?.location || "").toLowerCase() && <span className="chip chipMode">{workMode}</span>}
-          {tech.slice(0, 3).map((t, i) => <span className={`chip tech chipTech${i}`} key={t} title={t}>{t}</span>)}
-          {tech.length > 3 && <span className="chip tech chipMoreMobile" title={tech.join(", ")}>+{tech.length - 3}</span>}
-          {tech.length > 2 && <span className="chip tech chipMoreDesktop" title={tech.join(", ")}>+{tech.length - 2}</span>}
-          {salary && <span className="chip mono">{salary}</span>}
+      {(job?.location || workMode || tech.length > 0) && (
+        <div className="cardMeta">
+          {job?.location && workMode?.toLowerCase() !== job.location.toLowerCase() && (
+            <span className="metaLoc" title={job.location}><Icon d={icons.pin} size={11} />{job.location}</span>
+          )}
+          {workMode && <span className="metaMode">{workMode}</span>}
+          {tech.slice(0, 2).map((t) => <span className="chip tech" key={t} title={t}>{t}</span>)}
+          {tech.length > 2 && <span className="chip tech" title={tech.join(", ")}>+{tech.length - 2}</span>}
         </div>
       )}
 
@@ -73,11 +84,11 @@ export default function JobCard({ app, actions, dragging, onDragStart, onDragEnd
           <button type="button" className="btn quiet small" onClick={() => { setNextText(app.next_step || ""); setEditingNext(false); }}>Cancel</button>
         </form>
       ) : app.next_step ? (
-        <button type="button" className="nextStrip" title={app.next_step} onClick={() => { setNextText(app.next_step || ""); setEditingNext(true); }} aria-label="Edit next action">
+        <button type="button" className={`nextStrip ${followOverdue ? "overdue" : ""}`} title={app.next_step} onClick={() => { setNextText(app.next_step || ""); setEditingNext(true); }} aria-label="Edit next action">
           <span className="nextLabel">Next</span><span className="nextText">{app.next_step}</span>
         </button>
       ) : (
-        <button type="button" className="nextStrip empty" onClick={() => setEditingNext(true)}>+ Add next action</button>
+        <button type="button" className="nextStrip empty" onClick={() => setEditingNext(true)}>+ Add next step</button>
       )}
 
       <div className="cardFoot">

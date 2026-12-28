@@ -7,7 +7,7 @@ import {
 } from "../lib/utils";
 import { ConfirmDialog, DeadlineBadge, EmptyState, Icon, OverflowMenu, SkeletonBoard, Spinner, StatusPill, StatusPillSelect, Toast, Toasts, icons } from "../components/ui";
 import KpiStrip from "../components/KpiStrip";
-import PipelineToolbar, { EMPTY_FILTERS, Filters } from "../components/PipelineToolbar";
+import PipelineToolbar, { EMPTY_FILTERS, Filters, NOT_SPECIFIED } from "../components/PipelineToolbar";
 import JobCard from "../components/JobCard";
 import KanbanColumn from "../components/KanbanColumn";
 import AddJobDrawer, { EMPTY_JOB_FORM, JobFormState } from "../components/AddJobDrawer";
@@ -259,6 +259,7 @@ export default function Home() {
       nextStep: app?.next_step || "",
       reminder: app?.follow_up_due_at || ex.reminder || "",
       sourceUrl: job.source_url || "", notes: job.description || "",
+      industry: job.industry || "", jobFunction: job.job_function || "",
     };
   }
 
@@ -282,6 +283,7 @@ export default function Home() {
         source_url: form.sourceUrl || null, deadline: form.deadline || null,
         work_mode: toApiWorkMode(form.workMode),
         tags: form.tags, currency: form.currency || null,
+        industry: form.industry.trim() || null, job_function: form.jobFunction.trim() || null,
         description: form.notes.trim() || null,
       };
       const job = editingJobId
@@ -322,7 +324,7 @@ export default function Home() {
           salary_min: app.job.salary_min, salary_max: app.job.salary_max,
           source_url: app.job.source_url, deadline: app.job.deadline,
           work_mode: app.job.work_mode, tags: app.job.tags,
-          currency: app.job.currency, description: app.job.description,
+          currency: app.job.currency, industry: app.job.industry, job_function: app.job.job_function, description: app.job.description,
         }),
       });
       await api("/applications", token, { method: "POST", body: JSON.stringify({ job_id: job.id, status: "saved" }) });
@@ -356,7 +358,7 @@ export default function Home() {
           title: job.title, company_id: job.company_id, location: job.location,
           salary_min: job.salary_min, salary_max: job.salary_max, source_url: job.source_url, deadline: job.deadline,
           work_mode: job.work_mode, tags: job.tags, currency: job.currency,
-          description: job.description,
+          industry: job.industry, job_function: job.job_function, description: job.description,
         }),
       });
       if (app) await api("/applications", token, {
@@ -462,7 +464,7 @@ export default function Home() {
         }
         const job = await api<Job>("/jobs", token, {
           method: "POST",
-          body: JSON.stringify({ title: j.title, company_id: companyId, location: j.location, salary_min: j.salary_min, salary_max: j.salary_max, source_url: j.source_url, deadline: j.deadline, work_mode: j.work_mode || null, tags: j.tags || [], currency: j.currency || null, description: j.description || null }),
+          body: JSON.stringify({ title: j.title, company_id: companyId, location: j.location, salary_min: j.salary_min, salary_max: j.salary_max, source_url: j.source_url, deadline: j.deadline, work_mode: j.work_mode || null, tags: j.tags || [], currency: j.currency || null, industry: j.industry || null, job_function: j.job_function || null, description: j.description || null }),
         });
         const app = (data.applications || []).find((a: Application) => a.job_id === j.id);
         await api("/applications", token, {
@@ -482,12 +484,31 @@ export default function Home() {
     const q = filters.q.trim().toLowerCase();
     if (q && !`${job.title} ${job.company?.name || ""} ${job.location || ""}`.toLowerCase().includes(q)) return false;
     if (filters.status && status !== filters.status) return false;
-    if (filters.company && String(job.company_id) !== filters.company) return false;
-    if (filters.workMode) {
+    if (filters.companies.length && !filters.companies.includes(String(job.company_id))) return false;
+    if (filters.industries.length) {
+      const ok = filters.industries.some((v) =>
+        v === NOT_SPECIFIED ? !job.industry : (job.industry || "").toLowerCase() === v.toLowerCase());
+      if (!ok) return false;
+    }
+    if (filters.functions.length) {
+      const ok = filters.functions.some((v) =>
+        v === NOT_SPECIFIED ? !job.job_function : (job.job_function || "").toLowerCase() === v.toLowerCase());
+      if (!ok) return false;
+    }
+    if (filters.locations.length) {
+      const loc = (job.location || "").trim().toLowerCase();
+      if (!filters.locations.some((v) => v.trim().toLowerCase() === loc)) return false;
+    }
+    if (filters.workModes.length) {
       const wm = toDisplayWorkMode(job.work_mode) ||
         inferWorkMode(job.location, legacySynced ? undefined : legacyExtras[String(job.id)]);
-      if (filters.workMode === "unset" ? wm : wm !== filters.workMode) return false;
+      const ok = filters.workModes.some((v) => (v === "unset" ? !wm : wm === v));
+      if (!ok) return false;
     }
+    if (filters.tag && !(job.tags || []).some((x) => x.toLowerCase() === filters.tag.toLowerCase())) return false;
+    if (filters.salary === "has" && job.salary_min == null && job.salary_max == null) return false;
+    if (filters.salary === "none" && (job.salary_min != null || job.salary_max != null)) return false;
+    if (filters.currency && (job.currency || "").toUpperCase() !== filters.currency.toUpperCase()) return false;
     if (filters.deadline) {
       if (filters.deadline === "none") { if (job.deadline) return false; }
       else if (!job.deadline) return false;
@@ -657,7 +678,7 @@ export default function Home() {
             </div>
 
             <KpiStrip applications={applications.filter((a) => !a.archived_at)} />
-            <PipelineToolbar filters={filters} setFilters={setFilters} companies={companies} view={boardView} setView={setBoardView} />
+            <PipelineToolbar filters={filters} setFilters={setFilters} companies={companies} jobs={jobs} view={boardView} setView={setBoardView} resultCount={filteredApps.length} totalCount={applications.filter((a) => !a.archived_at).length} resultLabel="applications" />
 
             {loading && applications.length === 0 ? <SkeletonBoard /> : boardView === "board" ? (
               <>
@@ -704,7 +725,7 @@ export default function Home() {
                 )}
                 {applications.length > 0 && filteredApps.length === 0 && (
                   <EmptyState title="No matches" body="Nothing matches the current search and filters."
-                    action={<button type="button" className="btn quiet" onClick={() => setFilters(EMPTY_FILTERS)}>Reset filters</button>} />
+                    action={<button type="button" className="btn quiet" onClick={() => { setFilters({ ...EMPTY_FILTERS, q: filters.q }); setShowArchived(false); }}>Reset filters</button>} />
                 )}
               </>
             ) : (
@@ -749,7 +770,7 @@ export default function Home() {
                         {app.applied_at && <span className="chip mono">Applied {fmtDate(app.applied_at)}</span>}
                         {app.job?.deadline && <DeadlineBadge iso={app.job.deadline} />}
                       </div>
-                      {app.next_step && <p className="nextCallout"><span>Next</span>{app.next_step}</p>}
+                      {app.next_step && <p className="nextCallout" title={app.next_step}><span>Next</span><span className="nextText">{app.next_step}</span></p>}
                       <div className="rowActions">
                         {app.job && <button type="button" className="btn quiet small" onClick={() => openDrawer(formForJob(app.job!), app.job!.id)}>Edit</button>}
                         {app.job && <OverflowMenu label={`More actions for ${app.job.title}`} items={[{ label: "Delete", icon: icons.trash, danger: true, onClick: () => askDeleteJob(app.job!, app) }]} />}
@@ -770,8 +791,9 @@ export default function Home() {
                 <button type="button" className="btn primary" onClick={() => openDrawer(EMPTY_JOB_FORM, null)}><Icon d={icons.plus} />Add job</button>
               </div>
             </div>
-            <div className="toolbarWrap">
-              <PipelineToolbar filters={filters} setFilters={setFilters} companies={companies} view={boardView} setView={setBoardView} showViewToggle={false} showArchived={showArchived} setShowArchived={setShowArchived} showArchivedFilter />
+            <PipelineToolbar filters={filters} setFilters={setFilters} companies={companies} jobs={jobs} view={boardView} setView={setBoardView} showViewToggle={false} showArchived={showArchived} setShowArchived={setShowArchived} showArchivedFilter resultCount={filteredJobs.length} totalCount={jobs.length} resultLabel="jobs" showShowingInChips={false} />
+            <div className="sortRow">
+              <span className="showingCount">Showing <span className="mono">{filteredJobs.length}</span> of <span className="mono">{jobs.length}</span> jobs</span>
               <label className="filterPill sortPill"><span className="srOnly">Sort jobs</span>
                 <select aria-label="Sort jobs" value={jobSort} onChange={(e) => setJobSort(e.target.value)}>
                   <option value="newest">Sort: Newest</option>
@@ -823,7 +845,7 @@ export default function Home() {
                 </tbody>
               </table>
               <div className="tableFoot"><span>Showing <span className="mono">{filteredJobs.length}</span> of <span className="mono">{jobs.length}</span></span>
-                {filteredJobs.length !== jobs.length && <button type="button" className="resetLink" onClick={() => setFilters(EMPTY_FILTERS)}>Reset filters</button>}</div>
+                {filteredJobs.length !== jobs.length && <button type="button" className="resetLink" onClick={() => { setFilters({ ...EMPTY_FILTERS, q: filters.q }); setShowArchived(false); }}>Reset filters</button>}</div>
             </div>
             <div className="list mobileList">
               {filteredJobs.length === 0
@@ -833,6 +855,7 @@ export default function Home() {
                   const app = appByJob.get(job.id);
                   const salary = fmtSalary(job.salary_min, job.salary_max, job.currency || undefined);
                   const next = app ? NEXT_STAGE[app.status] : undefined;
+                  const mode = toDisplayWorkMode(job.work_mode) || inferWorkMode(job.location);
                   return (
                     <div className="listRow" key={job.id}>
                       <span className="monogram" style={{ background: `hsl(${hashHue(job.company?.name || job.title)} 65% 90%)`, color: `hsl(${hashHue(job.company?.name || job.title)} 55% 32%)` }} aria-hidden="true">
@@ -840,14 +863,19 @@ export default function Home() {
                       </span>
                       <div className="listMain">
                         <b>{job.title}</b>
+                        <small className="rowCompany">{job.company?.name || "No company"}</small>
                         <span className="metaRow">
-                          <span>{job.company?.name || "No company"}</span>
-                          {job.location && <span>{job.location}</span>}
+                          {job.location && mode?.toLowerCase() !== job.location.toLowerCase() && <span className="metaLoc"><Icon d={icons.pin} size={11} />{job.location}</span>}
+                          {mode && <span className="metaMode">{mode}</span>}
                           {job.deadline && <DeadlineBadge iso={job.deadline} />}
-                          {salary && <span className="chip mono">{salary}</span>}
+                          {(job.tags || []).filter((tag) => !["remote", "hybrid", "onsite", "on-site"].includes(tag.toLowerCase())).slice(0, 2).map((tag) => <span className="chip tech" key={tag}>{tag}</span>)}
+                          {(job.tags || []).filter((tag) => !["remote", "hybrid", "onsite", "on-site"].includes(tag.toLowerCase())).length > 2 && <span className="chip tech" title={(job.tags || []).join(", ")}>+{(job.tags || []).filter((tag) => !["remote", "hybrid", "onsite", "on-site"].includes(tag.toLowerCase())).length - 2}</span>}
                         </span>
                       </div>
-                      {app && <StatusPill status={app.status} />}
+                      <div className="rowSide">
+                        {salary && <span className="cardSalary mono">{salary}</span>}
+                        {app && <StatusPill status={app.status} />}
+                      </div>
                       <div className="rowActions">
                         {!app && <button type="button" className="btn quiet small" onClick={() => void markApplied(job)}>Mark applied</button>}
                         {app && next && app.status !== "saved" && (
@@ -929,7 +957,7 @@ export default function Home() {
         {view === "applications" && (
           <>
             <div className="pageHead">
-              <div><h1>Applications</h1><p className="sub"><span className="mono">{applications.length}</span> application{applications.length === 1 ? "" : "s"} · {subtitle}</p></div>
+              <div><h1>Applications</h1><p className="sub"><span className="mono">{applications.length}</span> total · <span className="mono">{activeCount}</span> active{dueSoonCount ? <> · <span className="mono">{dueSoonCount}</span> due in 7d</> : null}</p></div>
               <div className="headActions">
                 <button type="button" className="btn primary" onClick={() => openDrawer(EMPTY_JOB_FORM, null)}><Icon d={icons.plus} />Add job</button>
               </div>
@@ -988,27 +1016,34 @@ export default function Home() {
                     action={applications.length
                       ? <button type="button" className="btn quiet" onClick={() => { setAppQ(""); setAppStatus(""); }}>Reset filters</button>
                       : <button type="button" className="btn primary" onClick={() => openDrawer(EMPTY_JOB_FORM, null)}>Add job</button>} />
-                : filteredApplications.map((app) => (
-                  <div className="listRow appRow" key={app.id}>
-                    <div className="listMain">
-                      <b>{app.job?.title || `Job #${app.job_id}`}</b>
-                      <span className="metaRow">
-                        <span>{app.job?.company?.name || "No company"}</span>
-                        {app.applied_at && <span className="mono">Applied {fmtDate(app.applied_at)}</span>}
-                        {app.job?.deadline && <DeadlineBadge iso={app.job.deadline} />}
-                      </span>
-                      {app.next_step && <p className="nextCallout"><span>Next</span>{app.next_step}</p>}
-                    </div>
-                    <div className="rowActions">
+                : filteredApplications.map((app) => {
+                  const salary = app.job ? fmtSalary(app.job.salary_min, app.job.salary_max, app.job.currency || undefined) : null;
+                  return (
+                  <article className="listRow appRow" key={app.id}>
+                    <div className="appRowHead">
+                      <div className="listMain">
+                        <b>{app.job?.title || `Job #${app.job_id}`}</b>
+                        <small className="rowCompany">{app.job?.company?.name || "No company"}{app.archived_at ? " · Archived" : ""}</small>
+                      </div>
                       <StatusPillSelect status={app.status} label={`Status for ${app.job?.title || "job"}`} onChange={(s) => void moveStatus(app, s)} />
+                    </div>
+                    <div className="metaRow">
+                      {app.applied_at && <span className="mono">Applied {fmtDate(app.applied_at)}</span>}
+                      {app.job?.deadline && <DeadlineBadge iso={app.job.deadline} />}
+                      {salary && <span className="cardSalary mono">{salary}</span>}
+                      {app.job?.location && <span className="metaLoc"><Icon d={icons.pin} size={11} />{app.job.location}</span>}
+                    </div>
+                    {app.next_step && <p className="nextCallout" title={app.next_step}><span>Next</span><span className="nextText">{app.next_step}</span></p>}
+                    <div className="rowActions">
                       {app.job && <button type="button" className="btn quiet small" onClick={() => openDrawer(formForJob(app.job!), app.job!.id)}>Edit</button>}
                       <OverflowMenu label={`More actions for ${app.job?.title || "application"}`} items={[
                         { label: app.archived_at ? "Unarchive" : "Archive", icon: icons.archive, onClick: () => void toggleArchive(app) },
                         { label: "Delete", icon: icons.trash, danger: true, onClick: () => askDeleteApplication(app) },
                       ]} />
                     </div>
-                  </div>
-                ))}
+                  </article>
+                  );
+                })}
             </div>
           </>
         )}
@@ -1032,6 +1067,8 @@ export default function Home() {
 
       {drawerOpen && (
         <AddJobDrawer initial={drawerInitial} editing={editingJobId != null} companies={companies}
+          industries={[...new Set(jobs.map((j) => j.industry).filter(Boolean) as string[])].sort()}
+          functions={[...new Set(jobs.map((j) => j.job_function).filter(Boolean) as string[])].sort()}
           saving={saving} onClose={closeDrawer} onSave={saveJobForm} />
       )}
 
