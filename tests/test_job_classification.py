@@ -13,6 +13,7 @@ from sqlalchemy.pool import StaticPool
 from app.database import get_db
 from app.main import app
 from app.models import Base
+from app.ratelimit import reset_rate_limits
 
 engine = create_engine(
     "sqlite://",
@@ -32,6 +33,7 @@ def override_get_db():
 
 @pytest.fixture()
 def client():
+    reset_rate_limits()
     Base.metadata.drop_all(bind=engine)
     Base.metadata.create_all(bind=engine)
     app.dependency_overrides[get_db] = override_get_db
