@@ -106,6 +106,8 @@ class Job(Base):
         nullable=False,
     )
     currency: Mapped[str | None] = mapped_column(String(3))
+    industry: Mapped[str | None] = mapped_column(String(120), index=True)
+    job_function: Mapped[str | None] = mapped_column(String(120), index=True)
     description: Mapped[str | None] = mapped_column(Text)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=utcnow, nullable=False

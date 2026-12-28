@@ -10,15 +10,18 @@ export interface JobFormState {
   workMode: string; stage: Status; appliedAt: string; deadline: string;
   salaryMin: string; salaryMax: string; currency: string; tags: string[];
   nextStep: string; reminder: string; sourceUrl: string; notes: string;
+  industry: string; jobFunction: string;
 }
 export const EMPTY_JOB_FORM: JobFormState = {
   title: "", companyName: "", companyWebsite: "", location: "", workMode: "On-site",
   stage: "saved", appliedAt: "", deadline: "", salaryMin: "", salaryMax: "",
   currency: "BDT", tags: [], nextStep: "", reminder: "", sourceUrl: "", notes: "",
+  industry: "", jobFunction: "",
 };
 
-export default function AddJobDrawer({ initial, editing, companies, saving, onClose, onSave }: {
+export default function AddJobDrawer({ initial, editing, companies, saving, onClose, onSave, industries = [], functions = [] }: {
   initial: JobFormState; editing: boolean; companies: Company[]; saving: boolean;
+  industries?: string[]; functions?: string[];
   onClose: () => void; onSave: (form: JobFormState, addAnother: boolean) => Promise<boolean>;
 }) {
   const [form, setForm] = useState<JobFormState>(initial);
@@ -147,6 +150,16 @@ export default function AddJobDrawer({ initial, editing, companies, saving, onCl
               </label>
               <label>Location
                 <input value={form.location} placeholder="Mirpur DOHS, Dhaka" onChange={(e) => set({ location: e.target.value })} />
+              </label>
+              <label>Industry
+                <input value={form.industry} placeholder="Not specified" list="industry-list" maxLength={120}
+                  onChange={(e) => set({ industry: e.target.value })} />
+                <datalist id="industry-list">{industries.map((v) => <option key={v} value={v} />)}</datalist>
+              </label>
+              <label>Job function
+                <input value={form.jobFunction} placeholder="Not specified" list="function-list" maxLength={120}
+                  onChange={(e) => set({ jobFunction: e.target.value })} />
+                <datalist id="function-list">{functions.map((v) => <option key={v} value={v} />)}</datalist>
               </label>
               <div className="field">
                 <span className="fieldLabel">Work mode</span>

@@ -13,6 +13,7 @@ export function Icon({ d, size = 16 }: { d: string; size?: number }) {
 }
 export const icons = {
   board: "M4 4h4v16H4zM10 4h4v10h-4zM16 4h4v13h-4z",
+  list: "M8 6h13M8 12h13M8 18h13M3.5 6h.01M3.5 12h.01M3.5 18h.01",
   briefcase: "M3 8h18v11H3zM9 8V5h6v3M3 13h18",
   building: "M5 21V4h9v17M14 9h5v12M2 21h20M8 8h2M8 12h2M8 16h2",
   send: "M22 2 11 13M22 2l-7 20-4-9-9-4z",

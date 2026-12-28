@@ -14,6 +14,7 @@ import app.database as database
 from app.database import get_db
 from app.main import app
 from app.models import AuditLog, Base
+from app.ratelimit import reset_rate_limits
 from app.security import create_oauth_access_token
 
 # File DB (not StaticPool) so concurrent requests get separate connections,
@@ -37,6 +38,7 @@ def override_get_db():
 
 @pytest.fixture()
 def client():
+    reset_rate_limits()
     Base.metadata.drop_all(bind=engine)
     Base.metadata.create_all(bind=engine)
     app.dependency_overrides[get_db] = override_get_db

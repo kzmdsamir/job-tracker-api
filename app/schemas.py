@@ -67,6 +67,13 @@ def _clean_description(value: str | None) -> str | None:
     return value or None
 
 
+def _clean_optional_label(value: str | None) -> str | None:
+    """Trim a user-supplied classification; blank means not specified (NULL)."""
+    if value is None:
+        return None
+    return value.strip() or None
+
+
 def _clean_email(value: str) -> str:
     value = value.strip().lower()
     if "@" not in value or value.startswith("@") or value.endswith("@"):
@@ -202,11 +209,15 @@ class JobIn(BaseModel):
     work_mode: WorkMode | None = None
     tags: list[str] = Field(default_factory=list)
     currency: str | None = Field(default=None, max_length=3)
+    industry: str | None = Field(default=None, max_length=120)
+    job_function: str | None = Field(default=None, max_length=120)
     description: str | None = Field(default=None, max_length=10000)
 
     _tags = field_validator("tags")(_clean_tags)
     _currency = field_validator("currency")(_clean_currency)
     _description = field_validator("description")(_clean_description)
+    _industry = field_validator("industry")(_clean_optional_label)
+    _job_function = field_validator("job_function")(_clean_optional_label)
 
     @model_validator(mode="after")
     def _salary_order(self):
@@ -234,6 +245,8 @@ class JobPatch(BaseModel):
     work_mode: WorkMode | None = None
     tags: list[str] | None = None
     currency: str | None = Field(default=None, max_length=3)
+    industry: str | None = Field(default=None, max_length=120)
+    job_function: str | None = Field(default=None, max_length=120)
     description: str | None = Field(default=None, max_length=10000)
 
     @field_validator("tags")
@@ -243,6 +256,8 @@ class JobPatch(BaseModel):
 
     _currency = field_validator("currency")(_clean_currency)
     _description = field_validator("description")(_clean_description)
+    _industry = field_validator("industry")(_clean_optional_label)
+    _job_function = field_validator("job_function")(_clean_optional_label)
 
 
 class JobOut(BaseModel):
@@ -260,6 +275,8 @@ class JobOut(BaseModel):
     work_mode: WorkMode | None = None
     tags: list[str] = Field(default_factory=list)
     currency: str | None = None
+    industry: str | None = None
+    job_function: str | None = None
     description: str | None = None
     created_at: datetime
     company: CompanyOut | None = None
@@ -403,6 +420,8 @@ class QuickAddIn(BaseModel):
     salary_min: int | None = Field(default=None, ge=0)
     salary_max: int | None = Field(default=None, ge=0)
     currency: str | None = Field(default=None, max_length=3)
+    industry: str | None = Field(default=None, max_length=120)
+    job_function: str | None = Field(default=None, max_length=120)
     job_url: str | None = None
     job_deadline: date | None = None
     applied_date: date | None = None
@@ -414,6 +433,8 @@ class QuickAddIn(BaseModel):
     _tags = field_validator("tags")(_clean_tags)
     _currency = field_validator("currency")(_clean_currency)
     _description = field_validator("description")(_clean_description)
+    _industry = field_validator("industry")(_clean_optional_label)
+    _job_function = field_validator("job_function")(_clean_optional_label)
 
     @field_validator("role_title", "company_name")
     @classmethod
