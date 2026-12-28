@@ -1,19 +1,5 @@
 # Changelog
 
-## [0.14.0](https://github.com/kzmdsamir/job-tracker-api/compare/v0.13.2...v0.14.0) (2026-12-28)
-
-
-### Features
-
-* **api:** add nullable industry and job_function to jobs, issue [#20](https://github.com/kzmdsamir/job-tracker-api/issues/20) ([c1bea22](https://github.com/kzmdsamir/job-tracker-api/commit/c1bea22e3145ac02cd32ae879de5ab235bf1d568))
-* **ui-ux:** V4 faceted filters, card hierarchy, settings disclosure, issue [#20](https://github.com/kzmdsamir/job-tracker-api/issues/20) ([69d514a](https://github.com/kzmdsamir/job-tracker-api/commit/69d514a3472e46ec1ed7df206e727c3e59acd63e))
-
-
-### Documentation
-
-* **reports:** V4 production verification, issue [#20](https://github.com/kzmdsamir/job-tracker-api/issues/20) ([2584499](https://github.com/kzmdsamir/job-tracker-api/commit/258449961e8b2ed3425dea7a6f945b5c20d4aa74))
-* **reports:** V4 UX/UI refinement report and screenshots, issue [#20](https://github.com/kzmdsamir/job-tracker-api/issues/20) ([fec9765](https://github.com/kzmdsamir/job-tracker-api/commit/fec9765d8f9bde76987a428a2713b1971f4bf166))
-
 ## [0.13.2](https://github.com/kzmdsamir/job-tracker-api/compare/v0.13.1...v0.13.2) (2026-12-26)
 
 
