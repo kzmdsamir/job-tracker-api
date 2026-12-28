@@ -1,6 +1,6 @@
 # V4 UX/UI refinement report (issue #20)
 
-Branch: `ui-ux` (not merged — owner gates merge/release). Custom CSS only
+Branch: `ui-ux`, merged to `main` in `7af7fc8` after owner approval (29 Dec 2026). Custom CSS only
 (`frontend/app/globals.css`), no Tailwind, no new dependencies. MCP, OAuth 2.1,
 PATs, analytics formulas, soft-archive and the 5-item mobile bottom nav
 (Pipeline | Jobs | Companies | Apps | Settings) plus header Analytics icon are
@@ -82,9 +82,13 @@ company names, titles or tags.
   option lists come from loaded data, so Industry/Function options appear only
   after values are entered on jobs. No server-side facet counts.
 - Salary facet is presence/absence plus currency, not a numeric range.
-- Screenshots use a small local seed (6 jobs), not production data; production
-  deploy, migration run and live smoke happen only after merge approval.
-  The migration must run before/with the backend deploy that expects the
-  columns.
+- Screenshots use a small local seed (6 jobs), not production data.
+- Production verification (29 Dec 2026, after merge): CI green on main
+  (run 52394224893); frontend https://job-tracker-api-two.vercel.app returns
+  200 and its bundle contains the V4 filter UI; backend `/health` ok
+  (v0.13.2), `/health/db` ok, OpenAPI exposes `industry`/`job_function`;
+  migration columns confirmed live by a throwaway-account round-trip
+  (create job with industry/function, read back, delete job + company).
+  Release Please PR #21 (0.14.0) is open and owner-gated.
 - Bottom sheet applies filters instantly (no draft/apply split) — deliberate,
   since filtering is local and fast; "Show N jobs" closes the sheet.
