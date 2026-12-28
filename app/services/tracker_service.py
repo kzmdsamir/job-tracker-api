@@ -214,7 +214,8 @@ def job_dict(job: Job, *, include_description: bool = False) -> dict[str, Any]:
     data = {
         "id": job.id, "title": job.title, "company": company_dict(job.company),
         "location": job.location, "work_mode": job.work_mode,
-        "tags": list(job.tags or []), "salary_min": job.salary_min,
+        "tags": list(job.tags or []), "industry": job.industry,
+        "job_function": job.job_function, "salary_min": job.salary_min,
         "salary_max": job.salary_max, "currency": job.currency,
         "source_url": job.source_url, "job_deadline": _iso(job.deadline),
     }
@@ -232,7 +233,8 @@ def application_dict(application: Application, *, include_description: bool = Fa
         "next_step": application.next_step,
         "archived_at": _iso(application.archived_at),
         "archive_reason": application.archive_reason,
-        "work_mode": job["work_mode"],
+        "work_mode": job["work_mode"], "industry": job["industry"],
+        "job_function": job["job_function"],
         "tags": job["tags"], "currency": job["currency"],
         "job_deadline": job["job_deadline"], "job": job,
         "created_at": _iso(application.created_at),
@@ -626,7 +628,8 @@ def quick_add_application(
             salary_max=data.salary_max, source_url=data.job_url,
             deadline=data.job_deadline,
             work_mode=data.work_mode.value if data.work_mode else None,
-            tags=data.tags, currency=data.currency, description=data.description,
+            tags=data.tags, currency=data.currency, industry=data.industry,
+            job_function=data.job_function, description=data.description,
         )
         db.add(job)
         db.flush()

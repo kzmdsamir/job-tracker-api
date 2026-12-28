@@ -363,6 +363,8 @@ def list_jobs(
     deadline_from: date | None = None,
     deadline_to: date | None = None,
     work_mode: WorkMode | None = None,
+    industry: str | None = None,
+    job_function: str | None = None,
     tag: str | None = None,
     sort: str | None = Query(None, pattern="^(deadline|newest)$"),
     include_archived: bool = False,
@@ -400,6 +402,15 @@ def list_jobs(
         stmt = stmt.where(Job.deadline <= deadline_to)
     if work_mode is not None:
         stmt = stmt.where(Job.work_mode == work_mode.value)
+    # "__none__" selects rows honestly left unclassified (NULL).
+    if industry == "__none__":
+        stmt = stmt.where(Job.industry.is_(None))
+    elif industry:
+        stmt = stmt.where(Job.industry == industry)
+    if job_function == "__none__":
+        stmt = stmt.where(Job.job_function.is_(None))
+    elif job_function:
+        stmt = stmt.where(Job.job_function == job_function)
     if tag:
         stmt = stmt.where(_tag_filter(db, tag))
     total = db.scalar(
