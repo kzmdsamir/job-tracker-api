@@ -2,8 +2,8 @@
 import { FormEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Application, Company, Job, Note, Page, STATUSES, Stats, Status, User, api, ApiError, SESSION_EXPIRED_EVENT } from "../lib/api";
 import {
-  JobExtras, NEXT_STAGE, STAGE_LABEL, deadlineInfo, fmtDate, fmtSalary, hashHue,
-  companyInitials, inferWorkMode, loadExtras, relDays, todayISO,
+  JobExtras, NEXT_STAGE, STAGE_LABEL, deadlineInfo, fmtDate, fmtSalary,
+  inferWorkMode, loadExtras, relDays, todayISO,
 } from "../lib/utils";
 import { ConfirmDialog, DeadlineBadge, EmptyState, Icon, OverflowMenu, SkeletonBoard, Spinner, StatusPill, StatusPillSelect, Toast, Toasts, icons } from "../components/ui";
 import KpiStrip from "../components/KpiStrip";
@@ -12,7 +12,7 @@ import JobCard from "../components/JobCard";
 import KanbanColumn from "../components/KanbanColumn";
 import AddJobDrawer, { EMPTY_JOB_FORM, JobFormState } from "../components/AddJobDrawer";
 import SettingsView from "../components/SettingsView";
-import { AuiBadge, AuiCard, AuiCardContent, AuiCardFooter, AuiCardHeader } from "../components/affect";
+import { AuiAvatar, AuiBadge, AuiCard, AuiCardContent, AuiCardFooter, AuiCardHeader } from "../components/affect";
 import AnalyticsView from "../components/AnalyticsView";
 import {
   LEGACY_EXTRAS_SYNCED_KEY, executeLegacyExtrasSync, hasLegacyExtras,
@@ -788,22 +788,29 @@ export default function Home() {
                   ? <EmptyState title="No applications" body="Add a job to start your pipeline."
                       action={<button type="button" className="btn primary" onClick={() => openDrawer(EMPTY_JOB_FORM, null)}>Add job</button>} />
                   : filteredApps.map((app) => (
-                    <article className="listCard" key={app.id}>
-                      <div className="listCardHead">
-                        <div className="listMain"><b>{app.job?.title || `Job #${app.job_id}`}</b>
-                          <small>{app.job?.company?.name || "No company"}</small></div>
-                        <StatusPillSelect status={app.status} label={`Status for ${app.job?.title || "job"}`} onChange={(s) => void moveStatus(app, s)} />
-                      </div>
-                      <div className="metaRow">
-                        {app.applied_at && <span className="chip mono">Applied {fmtDate(app.applied_at)}</span>}
-                        {app.job?.deadline && <DeadlineBadge iso={app.job.deadline} />}
-                      </div>
-                      {app.next_step && <p className="nextCallout" title={app.next_step}><span>Next</span><span className="nextText">{app.next_step}</span></p>}
-                      <div className="rowActions">
-                        {app.job && <button type="button" className="btn quiet small" onClick={() => openDrawer(formForJob(app.job!), app.job!.id)}>Edit</button>}
-                        {app.job && <OverflowMenu label={`More actions for ${app.job.title}`} items={[{ label: "Delete", icon: icons.trash, danger: true, onClick: () => askDeleteJob(app.job!, app) }]} />}
-                      </div>
-                    </article>
+                    <AuiCard className="mobileCard" key={app.id}>
+                      <AuiCardHeader
+                        icon={<AuiAvatar name={app.job?.company?.name || app.job?.title || "Job"} shape="square" size={40} />}
+                        title={app.job?.title || `Job #${app.job_id}`}
+                        description={app.job?.company?.name || "No company"}
+                        action={<StatusPillSelect status={app.status} label={`Status for ${app.job?.title || "job"}`} onChange={(s) => void moveStatus(app, s)} />}
+                      />
+                      <AuiCardContent>
+                        <div className="mobileCardMeta">
+                          {app.applied_at && <AuiBadge tone="neutral">Applied&nbsp;<span className="mono">{fmtDate(app.applied_at)}</span></AuiBadge>}
+                          {app.job?.deadline && <DeadlineBadge iso={app.job.deadline} />}
+                          {(app.job?.tags || []).slice(0, 2).map((tag) => <AuiBadge tone="purple" key={tag}>{tag}</AuiBadge>)}
+                          {(app.job?.tags || []).length > 2 && <AuiBadge tone="neutral" title={(app.job?.tags || []).join(", ")}>+{(app.job?.tags || []).length - 2}</AuiBadge>}
+                        </div>
+                        {app.next_step && <p className="nextCallout" title={app.next_step}><span>Next</span><span className="nextText">{app.next_step}</span></p>}
+                      </AuiCardContent>
+                      <AuiCardFooter>
+                        <div className="rowActions">
+                          {app.job && <button type="button" className="btn quiet small" onClick={() => openDrawer(formForJob(app.job!), app.job!.id)}>Edit</button>}
+                          {app.job && <OverflowMenu label={`More actions for ${app.job.title}`} items={[{ label: "Delete", icon: icons.trash, danger: true, onClick: () => askDeleteJob(app.job!, app) }]} />}
+                        </div>
+                      </AuiCardFooter>
+                    </AuiCard>
                   ))}
               </div>
               </>
@@ -849,7 +856,7 @@ export default function Home() {
                       return (
                         <tr key={job.id}>
                           <td><div className="roleCell">
-                            <span className="monogram" style={{ background: `hsl(${hashHue(job.company?.name || job.title)} 65% 90%)`, color: `hsl(${hashHue(job.company?.name || job.title)} 55% 32%)` }} aria-hidden="true">{companyInitials(job.company?.name || job.title)}</span>
+                            <AuiAvatar name={job.company?.name || job.title} shape="square" size={32} />
                             <div className="listMain"><b title={job.title}>{job.title}</b><small>{job.company?.name || "No company"}</small></div>
                           </div></td>
                           <td>{job.location || mode || <span className="mutedCell">—</span>}{job.location && mode && mode.toLowerCase() !== job.location.toLowerCase() && <small className="cellSub">{mode}</small>}</td>
@@ -884,42 +891,48 @@ export default function Home() {
                   const salary = fmtSalary(job.salary_min, job.salary_max, job.currency || undefined);
                   const next = app ? NEXT_STAGE[app.status] : undefined;
                   const mode = toDisplayWorkMode(job.work_mode) || inferWorkMode(job.location);
+                  const tags = (job.tags || []).filter((tag) => !["remote", "hybrid", "onsite", "on-site"].includes(tag.toLowerCase()));
                   return (
-                    <div className="listRow" key={job.id}>
-                      <span className="monogram" style={{ background: `hsl(${hashHue(job.company?.name || job.title)} 65% 90%)`, color: `hsl(${hashHue(job.company?.name || job.title)} 55% 32%)` }} aria-hidden="true">
-                        {companyInitials(job.company?.name || job.title)}
-                      </span>
-                      <div className="listMain">
-                        <b>{job.title}</b>
-                        <small className="rowCompany">{job.company?.name || "No company"}</small>
-                        <span className="metaRow">
+                    <AuiCard className="mobileCard" key={job.id}>
+                      <AuiCardHeader
+                        icon={<AuiAvatar name={job.company?.name || job.title} shape="square" size={40} />}
+                        title={job.title}
+                        description={job.company?.name || "No company"}
+                        action={app ? <StatusPill status={app.status} /> : undefined}
+                      />
+                      <AuiCardContent>
+                        <div className="mobileCardMeta">
+                          {salary && <span className="cardSalary mono">{salary}</span>}
                           {job.location && mode?.toLowerCase() !== job.location.toLowerCase() && <span className="metaLoc"><Icon d={icons.pin} size={11} />{job.location}</span>}
                           {mode && <span className="metaMode">{mode}</span>}
                           {job.deadline && <DeadlineBadge iso={job.deadline} />}
-                          {(job.tags || []).filter((tag) => !["remote", "hybrid", "onsite", "on-site"].includes(tag.toLowerCase())).slice(0, 2).map((tag) => <span className="chip tech" key={tag}>{tag}</span>)}
-                          {(job.tags || []).filter((tag) => !["remote", "hybrid", "onsite", "on-site"].includes(tag.toLowerCase())).length > 2 && <span className="chip tech" title={(job.tags || []).join(", ")}>+{(job.tags || []).filter((tag) => !["remote", "hybrid", "onsite", "on-site"].includes(tag.toLowerCase())).length - 2}</span>}
-                        </span>
-                      </div>
-                      <div className="rowSide">
-                        {salary && <span className="cardSalary mono">{salary}</span>}
-                        {app && <StatusPill status={app.status} />}
-                      </div>
-                      <div className="rowActions">
-                        {!app && <button type="button" className="btn quiet small" onClick={() => void markApplied(job)}>Mark applied</button>}
-                        {app && next && app.status !== "saved" && (
-                          <button type="button" className="btn quiet small" onClick={() => void moveStatus(app, next)}>Move to {STAGE_LABEL[next]}</button>
+                        </div>
+                        {tags.length > 0 && (
+                          <div className="mobileCardMeta">
+                            {tags.slice(0, 2).map((tag) => <AuiBadge tone="purple" key={tag}>{tag}</AuiBadge>)}
+                            {tags.length > 2 && <AuiBadge tone="neutral" title={tags.join(", ")}>+{tags.length - 2}</AuiBadge>}
+                          </div>
                         )}
-                        {app && app.status === "saved" && (
-                          <button type="button" className="btn quiet small" onClick={() => void moveStatus(app, "applied")}>Mark applied</button>
-                        )}
-                        <button type="button" className="btn quiet small" onClick={() => openDrawer(formForJob(job), job.id)}>Edit</button>
-                        <OverflowMenu label={`More actions for ${job.title}`} items={[
-                          ...(job.source_url ? [{ label: "Open source", icon: icons.external, href: job.source_url }] : []),
-                          ...(app ? [{ label: app.archived_at ? "Unarchive" : "Archive", icon: icons.archive, onClick: () => void toggleArchive(app) }] : []),
-                          { label: "Delete", icon: icons.trash, danger: true, onClick: () => askDeleteJob(job, app) },
-                        ]} />
-                      </div>
-                    </div>
+                        {app?.next_step && <p className="nextCallout" title={app.next_step}><span>Next</span><span className="nextText">{app.next_step}</span></p>}
+                      </AuiCardContent>
+                      <AuiCardFooter>
+                        <div className="rowActions">
+                          {!app && <button type="button" className="btn quiet small" onClick={() => void markApplied(job)}>Mark applied</button>}
+                          {app && next && app.status !== "saved" && (
+                            <button type="button" className="btn quiet small" onClick={() => void moveStatus(app, next)}>Move to {STAGE_LABEL[next]}</button>
+                          )}
+                          {app && app.status === "saved" && (
+                            <button type="button" className="btn quiet small" onClick={() => void moveStatus(app, "applied")}>Mark applied</button>
+                          )}
+                          <button type="button" className="btn quiet small" onClick={() => openDrawer(formForJob(job), job.id)}>Edit</button>
+                          <OverflowMenu label={`More actions for ${job.title}`} items={[
+                            ...(job.source_url ? [{ label: "Open source", icon: icons.external, href: job.source_url }] : []),
+                            ...(app ? [{ label: app.archived_at ? "Unarchive" : "Archive", icon: icons.archive, onClick: () => void toggleArchive(app) }] : []),
+                            { label: "Delete", icon: icons.trash, danger: true, dividerBefore: true, onClick: () => askDeleteJob(job, app) },
+                          ]} />
+                        </div>
+                      </AuiCardFooter>
+                    </AuiCard>
                   );
                 })}
             </div>
@@ -953,30 +966,41 @@ export default function Home() {
                       : <button type="button" className="btn primary" onClick={() => setCompanyDrawer({ id: null, name: "", website: "", location: "" })}>Add company</button>} />
                 : filteredCompanies.map((c) => {
                   const companyJobs = jobs.filter((j) => j.company_id === c.id);
-                  const stageCounts = STATUSES.map((st) => ({ st, n: applications.filter((a) => a.status === st && companyJobs.some((j) => j.id === a.job_id)).length })).filter((x) => x.n > 0);
+                  const companyApps = applications.filter((a) => companyJobs.some((j) => j.id === a.job_id));
+                  const activeCount = companyApps.filter((a) => !["rejected", "accepted"].includes(a.status)).length;
+                  const stageCounts = STATUSES.map((st) => ({ st, n: companyApps.filter((a) => a.status === st).length })).filter((x) => x.n > 0);
+                  const host = c.website ? c.website.replace(/^https?:\/\//, "").replace(/\/$/, "") : null;
                   return (
                     <AuiCard className="companyCard" key={c.id}>
                       <AuiCardHeader
-                        icon={<span className="monogram large" style={{ background: `hsl(${hashHue(c.name)} 65% 90%)`, color: `hsl(${hashHue(c.name)} 55% 32%)` }} aria-hidden="true">{companyInitials(c.name)}</span>}
+                        icon={<AuiAvatar name={c.name} shape="square" size={40} />}
                         title={c.name}
-                        description={c.location || undefined}
-                        action={c.website ? <a className="iconBtn small" href={c.website} target="_blank" rel="noreferrer" aria-label={`${c.name} website`} title="Open website"><Icon d={icons.globe} size={15} /></a> : undefined}
+                        description={c.location || host || undefined}
+                        action={<>
+                          {c.website && <a className="iconBtn small" href={c.website} target="_blank" rel="noreferrer" aria-label={`${c.name} website`} title="Open website"><Icon d={icons.globe} size={15} /></a>}
+                          <OverflowMenu label={`More actions for ${c.name}`} items={[
+                            ...(c.website ? [{ label: "Open website", icon: icons.external, href: c.website }] : []),
+                            { label: "Edit company", icon: icons.edit, onClick: () => setCompanyDrawer({ id: c.id, name: c.name, website: c.website || "", location: c.location || "" }) },
+                            { label: "Delete", icon: icons.trash, danger: true, dividerBefore: true, onClick: () => askDeleteCompany(c) },
+                          ]} />
+                        </>}
                       />
                       <AuiCardContent>
                         <div className="companyMetrics">
-                          <AuiBadge><span className="mono">{applications.filter((a) => !["rejected","accepted"].includes(a.status) && companyJobs.some((j) => j.id === a.job_id)).length}</span>&nbsp;active</AuiBadge>
-                          <AuiBadge><span className="mono">{companyJobs.length}</span>&nbsp;total jobs</AuiBadge>
-                          {stageCounts.map(({ st, n }) => <span className={`pill st-${st}`} key={st}><span className="dot" aria-hidden="true" /><span className="mono">{n}</span>&nbsp;{STAGE_LABEL[st]}</span>)}
+                          <AuiBadge tone="info" dot count={activeCount}>active</AuiBadge>
+                          <AuiBadge tone="neutral" count={companyJobs.length}>total jobs</AuiBadge>
+                          {stageCounts.map(({ st, n }) => (
+                            <AuiBadge key={st} className={`st-${st}`} dot count={n}>{STAGE_LABEL[st]}</AuiBadge>
+                          ))}
                         </div>
                       </AuiCardContent>
                       <AuiCardFooter>
-                      <div className="rowActions">
-                        <button type="button" className="btn quiet small" onClick={() => openDrawer({ ...EMPTY_JOB_FORM, companyName: c.name, companyWebsite: c.website || "", location: c.location || "" }, null)}>
-                          <Icon d={icons.plus} size={13} />Add job
-                        </button>
-                        <button type="button" className="btn quiet small" onClick={() => setCompanyDrawer({ id: c.id, name: c.name, website: c.website || "", location: c.location || "" })}>Edit</button>
-                        <OverflowMenu label={`More actions for ${c.name}`} items={[{ label: "Delete", icon: icons.trash, danger: true, onClick: () => askDeleteCompany(c) }]} />
-                      </div>
+                        <div className="rowActions">
+                          <button type="button" className="btn quiet small" onClick={() => openDrawer({ ...EMPTY_JOB_FORM, companyName: c.name, companyWebsite: c.website || "", location: c.location || "" }, null)}>
+                            <Icon d={icons.plus} size={13} />Add job
+                          </button>
+                          <button type="button" className="btn quiet small" onClick={() => setCompanyDrawer({ id: c.id, name: c.name, website: c.website || "", location: c.location || "" })}>Edit</button>
+                        </div>
                       </AuiCardFooter>
                     </AuiCard>
                   );
@@ -1019,7 +1043,7 @@ export default function Home() {
                     : filteredApplications.map((app) => (
                       <tr key={app.id}>
                         <td><div className="roleCell">
-                          <span className="monogram" style={{ background: `hsl(${hashHue(app.job?.company?.name || app.job?.title || "Job")} 65% 90%)`, color: `hsl(${hashHue(app.job?.company?.name || app.job?.title || "Job")} 55% 32%)` }} aria-hidden="true">{companyInitials(app.job?.company?.name || app.job?.title || "Job")}</span>
+                          <AuiAvatar name={app.job?.company?.name || app.job?.title || "Job"} shape="square" size={32} />
                           <div className="listMain"><b title={app.job?.title}>{app.job?.title || `Job #${app.job_id}`}</b><small>{app.job?.company?.name || "No company"}{app.archived_at ? " · Archived" : ""}</small></div>
                         </div></td>
                         <td className="mono">{app.applied_at ? fmtDate(app.applied_at) : <span className="mutedCell">—</span>}</td>
@@ -1049,30 +1073,40 @@ export default function Home() {
                       : <button type="button" className="btn primary" onClick={() => openDrawer(EMPTY_JOB_FORM, null)}>Add job</button>} />
                 : filteredApplications.map((app) => {
                   const salary = app.job ? fmtSalary(app.job.salary_min, app.job.salary_max, app.job.currency || undefined) : null;
+                  const tags = (app.job?.tags || []).filter((tag) => !["remote", "hybrid", "onsite", "on-site"].includes(tag.toLowerCase()));
                   return (
-                  <article className="listRow appRow" key={app.id}>
-                    <div className="appRowHead">
-                      <div className="listMain">
-                        <b>{app.job?.title || `Job #${app.job_id}`}</b>
-                        <small className="rowCompany">{app.job?.company?.name || "No company"}{app.archived_at ? " · Archived" : ""}</small>
+                  <AuiCard className="mobileCard" key={app.id}>
+                    <AuiCardHeader
+                      icon={<AuiAvatar name={app.job?.company?.name || app.job?.title || "Job"} shape="square" size={40} />}
+                      title={app.job?.title || `Job #${app.job_id}`}
+                      description={`${app.job?.company?.name || "No company"}${app.archived_at ? " · Archived" : ""}`}
+                      action={<StatusPillSelect status={app.status} label={`Status for ${app.job?.title || "job"}`} onChange={(s) => void moveStatus(app, s)} />}
+                    />
+                    <AuiCardContent>
+                      <div className="mobileCardMeta">
+                        {app.applied_at && <AuiBadge tone="neutral">Applied&nbsp;<span className="mono">{fmtDate(app.applied_at)}</span></AuiBadge>}
+                        {app.job?.deadline && <DeadlineBadge iso={app.job.deadline} />}
+                        {salary && <span className="cardSalary mono">{salary}</span>}
+                        {app.job?.location && <span className="metaLoc"><Icon d={icons.pin} size={11} />{app.job.location}</span>}
                       </div>
-                      <StatusPillSelect status={app.status} label={`Status for ${app.job?.title || "job"}`} onChange={(s) => void moveStatus(app, s)} />
-                    </div>
-                    <div className="metaRow">
-                      {app.applied_at && <span className="mono">Applied {fmtDate(app.applied_at)}</span>}
-                      {app.job?.deadline && <DeadlineBadge iso={app.job.deadline} />}
-                      {salary && <span className="cardSalary mono">{salary}</span>}
-                      {app.job?.location && <span className="metaLoc"><Icon d={icons.pin} size={11} />{app.job.location}</span>}
-                    </div>
-                    {app.next_step && <p className="nextCallout" title={app.next_step}><span>Next</span><span className="nextText">{app.next_step}</span></p>}
-                    <div className="rowActions">
-                      {app.job && <button type="button" className="btn quiet small" onClick={() => openDrawer(formForJob(app.job!), app.job!.id)}>Edit</button>}
-                      <OverflowMenu label={`More actions for ${app.job?.title || "application"}`} items={[
-                        { label: app.archived_at ? "Unarchive" : "Archive", icon: icons.archive, onClick: () => void toggleArchive(app) },
-                        { label: "Delete", icon: icons.trash, danger: true, onClick: () => askDeleteApplication(app) },
-                      ]} />
-                    </div>
-                  </article>
+                      {tags.length > 0 && (
+                        <div className="mobileCardMeta">
+                          {tags.slice(0, 2).map((tag) => <AuiBadge tone="purple" key={tag}>{tag}</AuiBadge>)}
+                          {tags.length > 2 && <AuiBadge tone="neutral" title={tags.join(", ")}>+{tags.length - 2}</AuiBadge>}
+                        </div>
+                      )}
+                      {app.next_step && <p className="nextCallout" title={app.next_step}><span>Next</span><span className="nextText">{app.next_step}</span></p>}
+                    </AuiCardContent>
+                    <AuiCardFooter>
+                      <div className="rowActions">
+                        {app.job && <button type="button" className="btn quiet small" onClick={() => openDrawer(formForJob(app.job!), app.job!.id)}>Edit</button>}
+                        <OverflowMenu label={`More actions for ${app.job?.title || "application"}`} items={[
+                          { label: app.archived_at ? "Unarchive" : "Archive", icon: icons.archive, onClick: () => void toggleArchive(app) },
+                          { label: "Delete", icon: icons.trash, danger: true, dividerBefore: true, onClick: () => askDeleteApplication(app) },
+                        ]} />
+                      </div>
+                    </AuiCardFooter>
+                  </AuiCard>
                   );
                 })}
             </div>

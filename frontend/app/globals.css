@@ -13,11 +13,13 @@
   --offer:#059669; --rejected:#E11D48; --accepted:#059669;
   --r-col:12px; --r-card:10px; --r-ctl:8px;
   --column-bg:#F1F1F4; --card-bg:#FFFFFF; --card-border:#DDDDE3;
-  /* affectUI tokens mapped once to Job Tracker identity (issue #28) */
-  --aui-surface:var(--card-bg); --aui-subtle:var(--surface-2); --aui-ink:var(--text);
-  --aui-muted:var(--muted); --aui-border:var(--card-border); --aui-border-strong:#C9C9D1;
-  --aui-accent:var(--accent); --aui-accent-soft:var(--accent-soft); --aui-focus:var(--accent);
-  --aui-radius-lg:12px; --aui-shadow-card:var(--shadow-card);
+  /* affectUI tokens mapped once to Job Tracker indigo identity (issue #28) */
+  --aui-surface:#FFFFFF; --aui-subtle:#F4F4F5; --aui-ink:#09090B;
+  --aui-muted:#65656E; --aui-border:#E3E3E8; --aui-border-strong:#C9C9D1;
+  --aui-accent:#4F46E5; --aui-accent-soft:#EEF2FF; --aui-focus:#4F46E5;
+  --aui-radius:10px; --aui-radius-lg:12px;
+  --aui-shadow-card:0 0 0 .5px rgba(9,9,11,.02),0 1px 2px rgba(9,9,11,.05),0 6px 18px -10px rgba(9,9,11,.14);
+  --aui-menu-bg:#FFFFFF; --aui-menu-hover:#F4F4F6;
   --aui-font:"Inter",-apple-system,"Segoe UI",Roboto,Arial,sans-serif;
 }
 html[data-theme="dark"]{
@@ -31,7 +33,11 @@ html[data-theme="dark"]{
   --shadow-float:0 4px 8px -2px rgba(0,0,0,.5),0 16px 40px -12px rgba(0,0,0,.8);
   --frost:rgba(9,9,11,.82);
   --column-bg:#101013; --card-bg:#1D1D22; --card-border:#303038;
-  --aui-border-strong:#3F3F46;
+  --aui-surface:#1B1B20; --aui-subtle:#232329; --aui-ink:#FAFAFA;
+  --aui-muted:#A6A6AF; --aui-border:#2C2C33; --aui-border-strong:#3F3F46;
+  --aui-accent:#A5B4FC; --aui-accent-soft:rgba(99,102,241,.18); --aui-focus:#818CF8;
+  --aui-shadow-card:0 0 0 .5px rgba(255,255,255,.02),0 1px 2px rgba(0,0,0,.45),0 8px 22px -12px rgba(0,0,0,.7);
+  --aui-menu-bg:#222228; --aui-menu-hover:#2E2E36;
 }
 *{box-sizing:border-box}
 html{scroll-behavior:smooth}
@@ -117,8 +123,9 @@ html[data-theme="dark"] .pill.st-rejected{background:#4C0519;color:#FDA4AF}
 
 /* Menus */
 .statusSelect,.cardMenu{position:relative}
-.menu{position:absolute;top:calc(100% + 6px);left:0;z-index:60;min-width:180px;background:var(--surface);
-  border:1px solid var(--border);border-radius:10px;box-shadow:var(--shadow-float);padding:5px;
+/* affectUI Dropdown Menu look: soft elevated panel, radius 12, padded items */
+.menu{position:absolute;top:calc(100% + 6px);left:0;z-index:60;min-width:208px;background:var(--aui-menu-bg);
+  border:1px solid var(--aui-border);border-radius:12px;box-shadow:var(--shadow-float);padding:6px;
   display:flex;flex-direction:column;animation:pop .15s ease}
 .menu.right{left:auto;right:0}
 .menu.portalMenu{position:fixed;z-index:9999;margin:0}
@@ -128,9 +135,17 @@ html[data-theme="dark"] .dotsBtn{color:#94A3B8}
 html[data-theme="dark"] .dotsBtn:hover{color:#F8FAFC}
 @keyframes pop{from{opacity:0;transform:translateY(-3px)}to{opacity:1;transform:none}}
 .menuItem{display:flex;align-items:center;gap:9px;width:100%;text-align:left;background:none;border:0;
-  padding:8px 10px;border-radius:7px;font-size:13px;font-weight:550;color:var(--text);cursor:pointer;min-height:36px}
-.menuItem:hover{background:var(--surface-2)}
+  padding:8px 10px;border-radius:8px;font-size:13px;font-weight:550;color:var(--text);cursor:pointer;min-height:36px;
+  transition:background .13s ease,color .13s ease}
+.menuItem svg{color:var(--muted);flex:none;transition:color .13s ease}
+/* Gliding highlight: hover and keyboard focus share one soft fill */
+.menuItem:hover,.menuItem:focus-visible{background:var(--aui-menu-hover);outline:none}
+.menuItem:hover svg,.menuItem:focus-visible svg{color:var(--text-2)}
 .menuItem.dangerItem{color:var(--danger)}
+.menuItem.dangerItem svg{color:var(--danger)}
+.menuItem.dangerItem:hover,.menuItem.dangerItem:focus-visible{background:var(--danger-soft)}
+.menuItemDesc{display:block;color:var(--muted);font-size:11.5px;font-weight:500;margin-top:1px}
+.menuDivider{height:1px;background:var(--aui-border);margin:5px 4px;flex:none}
 .menuCheck{margin-left:auto;color:var(--accent);display:inline-flex}
 
 /* App shell */
@@ -1034,36 +1049,110 @@ html[data-theme="dark"] .cardSalaryRow .cardSalary{color:#A5B4FC}
   .cardTags .chip{min-height:22px;padding:2px 7px;font-size:11px}
 }
 
-/* Issue #28 — selective affectUI clean-card system (free MIT pattern).
-   Single elevated surface, hairline border, transparent footer separator.
-   Used by Companies cards and mobile Jobs/Applications cards. */
+/* Issue #28 (redo) — affectUI clean Card / Badge / Avatar system.
+   Free registry patterns (card-clean, badge, avatar) mapped to indigo.
+   Card: pad 16, gap 12, radius 10, hairline border, soft shadow,
+   transparent footer with 1px separator (never a gray tray). */
 .auiCard{background:var(--aui-surface);border:1px solid var(--aui-border);
-  border-radius:var(--aui-radius-lg);box-shadow:var(--aui-shadow-card);
-  padding:16px;display:flex;flex-direction:column;gap:12px;min-width:0;height:100%;
-  font-family:var(--aui-font);transition:border-color .16s ease,box-shadow .16s ease}
-.auiCard:hover{border-color:var(--aui-border-strong);box-shadow:var(--shadow-float)}
-.auiCardHead{display:flex;align-items:flex-start;gap:12px;min-width:0}
-.auiCardTitles{display:grid;gap:2px;flex:1;min-width:0}
-.auiCardTitles b{font-size:14.5px;line-height:1.3;overflow-wrap:anywhere}
-.auiCardTitles small{color:var(--aui-muted);font-size:12.5px;overflow-wrap:anywhere}
-.auiCardAction{display:flex;flex:none;align-items:center;gap:4px}
+  border-radius:var(--aui-radius);box-shadow:var(--aui-shadow-card);
+  padding:16px;display:flex;flex-direction:column;gap:12px;min-width:0;
+  font-family:var(--aui-font);font-size:13px;line-height:20px;color:var(--aui-ink);
+  transition:border-color .16s ease,box-shadow .16s ease,transform .16s ease}
+.auiCard:hover{border-color:var(--aui-border-strong);box-shadow:var(--shadow-float);transform:translateY(-1px)}
+.auiCardHead{display:flex;align-items:center;gap:12px;min-width:0}
+.auiCardTitles{display:grid;gap:1px;flex:1;min-width:0}
+.auiCardTitles h3{font-size:14px;line-height:20px;font-weight:600;letter-spacing:-.01em;
+  overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.auiCardTitles p{margin:0;color:var(--aui-muted);font-size:12.5px;line-height:18px;
+  overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.auiCardAction{display:flex;flex:none;align-items:center;gap:2px;margin-left:auto}
+.auiCardAction .iconBtn{width:32px;height:32px;border-radius:8px}
 .auiCardBody{display:flex;flex-direction:column;gap:8px;min-width:0}
 .auiCardFoot{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin-top:auto;
-  border-top:1px solid var(--aui-border);padding-top:10px;background:transparent}
-.auiCardFoot .rowActions{margin-left:auto}
+  min-height:28px;border-top:1px solid var(--aui-border);padding-top:10px;background:transparent}
+.auiCardFoot .rowActions{margin-left:0;width:100%}
+.auiCardFoot .btn.quiet{background:transparent;border-color:var(--aui-border);color:var(--aui-ink)}
+.auiCardFoot .btn.quiet:hover{background:var(--aui-subtle);border-color:var(--aui-border-strong);color:var(--aui-ink)}
+
+/* Avatar: square radius 30%, soft-hue initials readable in both themes.
+   Light = pale tint + deep ink; dark = deep tint + pale ink. */
+.auiAvatar{flex:none;display:inline-flex;align-items:center;justify-content:center;
+  border-radius:30%;font-weight:650;letter-spacing:.01em;line-height:1;user-select:none;
+  background:hsl(var(--aui-hue) 72% 89%);color:hsl(var(--aui-hue) 58% 27%);
+  box-shadow:inset 0 0 0 1px hsl(var(--aui-hue) 55% 80%)}
+.auiAvatar.isCircle{border-radius:50%}
+html[data-theme="dark"] .auiAvatar{background:hsl(var(--aui-hue) 42% 24%);
+  color:hsl(var(--aui-hue) 88% 84%);box-shadow:inset 0 0 0 1px hsl(var(--aui-hue) 40% 34%)}
+
+/* Badge: soft-tint tones, small (h22), dot / live pulse / count */
 .auiBadge{display:inline-flex;align-items:center;gap:5px;border-radius:9999px;
-  padding:3px 9px;font-size:11.5px;font-weight:600;line-height:1.5;white-space:nowrap;
-  background:var(--aui-accent-soft);color:var(--aui-accent);border:1px solid transparent}
-.companyMetrics{display:flex;flex-wrap:wrap;gap:6px}
-.companyCard.auiCard{padding:16px}
-/* Mobile list cards: same elevated surface + footer separator rhythm */
+  min-height:22px;padding:2px 9px;font-size:11.5px;font-weight:600;line-height:16px;
+  white-space:nowrap;border:1px solid transparent;max-width:100%}
+.auiBadgeCount{font-weight:700}
+.auiBadgeDot{width:6px;height:6px;border-radius:50%;background:currentColor;flex:none}
+.auiBadgeDot.live{animation:auiPulse 1.8s ease-in-out infinite}
+@keyframes auiPulse{0%,100%{opacity:1}50%{opacity:.35}}
+.auiBadge.tone-neutral{background:#F1F1F4;color:#3F3F46;border-color:#E3E3E8}
+.auiBadge.tone-info{background:#EEF2FF;color:#4338CA}
+.auiBadge.tone-success{background:#ECFDF5;color:#047857}
+.auiBadge.tone-warning{background:#FFFBEB;color:#B45309}
+.auiBadge.tone-danger{background:#FFF1F2;color:#BE123C}
+.auiBadge.tone-purple{background:#F5F3FF;color:#6D28D9}
+html[data-theme="dark"] .auiBadge.tone-neutral{background:#26262C;color:#D4D4D8;border-color:#33333B}
+html[data-theme="dark"] .auiBadge.tone-info{background:rgba(99,102,241,.22);color:#C7D2FE}
+html[data-theme="dark"] .auiBadge.tone-success{background:rgba(5,150,105,.20);color:#6EE7B7}
+html[data-theme="dark"] .auiBadge.tone-warning{background:rgba(217,119,6,.22);color:#FCD34D}
+html[data-theme="dark"] .auiBadge.tone-danger{background:rgba(225,29,72,.20);color:#FDA4AF}
+html[data-theme="dark"] .auiBadge.tone-purple{background:rgba(124,58,237,.24);color:#C4B5FD}
+/* Stage colours keep their identity, badge-shaped (Companies metrics) */
+.auiBadge.st-saved{background:#F1F5F9;color:#475569}
+.auiBadge.st-applied{background:#EFF6FF;color:#1D4ED8}
+.auiBadge.st-screening{background:#F5F3FF;color:#6D28D9}
+.auiBadge.st-interview{background:#FFFBEB;color:#B45309}
+.auiBadge.st-offer,.auiBadge.st-accepted{background:#ECFDF5;color:#047857}
+.auiBadge.st-rejected{background:#FFF1F2;color:#BE123C}
+html[data-theme="dark"] .auiBadge.st-saved{background:#1E293B;color:#CBD5E1}
+html[data-theme="dark"] .auiBadge.st-applied{background:#172554;color:#93C5FD}
+html[data-theme="dark"] .auiBadge.st-screening{background:#2E1065;color:#C4B5FD}
+html[data-theme="dark"] .auiBadge.st-interview{background:#451A03;color:#FCD34D}
+html[data-theme="dark"] .auiBadge.st-offer,html[data-theme="dark"] .auiBadge.st-accepted{background:#022C22;color:#6EE7B7}
+html[data-theme="dark"] .auiBadge.st-rejected{background:#4C0519;color:#FDA4AF}
+
+/* Companies: compact cards, metrics as badges, no dead space */
+.companyGrid{gap:14px;align-items:stretch}
+.companyCard.auiCard{height:100%;gap:12px}
+.companyMetrics{display:flex;flex-wrap:wrap;gap:6px;align-content:flex-start}
+.companyCard .auiCardFoot .btn{min-height:34px;padding:6px 12px;font-size:13px}
+.companyCard .auiCardFoot .rowActions{margin:0;padding-top:0}
+
+/* Mobile Jobs / Applications / Pipeline-list cards on the same anatomy */
+.mobileCard{gap:10px}
+.mobileCard .auiCardHead{align-items:flex-start}
+.mobileCard .auiCardTitles h3{white-space:normal;display:-webkit-box;
+  -webkit-line-clamp:2;-webkit-box-orient:vertical}
+.mobileCardMeta{display:flex;flex-wrap:wrap;align-items:center;gap:6px}
+.mobileCardMeta .metaLoc{max-width:none}
+.mobileCard .nextCallout{display:flex;gap:7px;align-items:flex-start;background:transparent;
+  border-left:0;border-top:1px solid var(--aui-border);border-radius:0;padding:8px 0 0;margin:0}
+.mobileCard .nextCallout>span:first-child{flex:none;margin-right:0;padding-top:2px}
+.mobileCard .nextText{text-transform:none;font-weight:400;color:var(--text-2);letter-spacing:0;
+  font-size:12.5px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;
+  overflow:hidden;min-width:0}
+.mobileCard .auiCardFoot .btn{min-height:40px}
+.mobileCard .auiCardFoot .iconBtn{width:40px;height:40px}
+.mobileCardSide{display:flex;flex-direction:column;align-items:flex-end;gap:5px;flex:none;margin-left:auto}
 @media (max-width:767px){
-  .listRow{background:var(--aui-surface);border-color:var(--aui-border);
-    border-radius:var(--aui-radius-lg);padding:14px;gap:10px}
-  .listRow .rowActions{border-top:1px solid var(--aui-border);padding-top:10px;width:100%}
-  .listRow .rowActions .btn{min-height:40px}
-  .appRow .nextCallout{background:transparent;border-left:0;border-top:1px solid var(--aui-border);
-    border-radius:0;padding:8px 0 0}
-  .companyGrid{gap:12px}
+  .companyGrid{gap:12px;align-items:start}
+  .companyCard.auiCard{height:auto}
+  .companyCard .auiCardFoot .btn{min-height:40px}
+  .mobileCard .pillBtn{min-height:36px}
 }
-@media (prefers-reduced-motion:reduce){.auiCard{transition:none}}
+/* Pipeline JobCard: same avatar/badge language, layout unchanged */
+.jobCard{border-radius:var(--aui-radius)}
+.jobCard .cardTags .auiBadge{overflow:hidden;text-overflow:ellipsis}
+@media (prefers-reduced-motion:reduce){
+  .auiCard{transition:none}
+  .auiCard:hover{transform:none}
+  .auiBadgeDot.live{animation:none}
+  .menuItem{transition:none}
+}
