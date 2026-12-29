@@ -8,17 +8,36 @@ export const STAGE_LABEL: Record<Status, string> = {
 export const NEXT_STAGE: Partial<Record<Status, Status>> = {
   saved: "applied", applied: "screening", screening: "interview", interview: "offer", offer: "accepted",
 };
+/* Production API date fields are date-only ("2026-12-26"), but tolerate a
+   full ISO timestamp too — appending "T00:00:00" to one of those produced
+   "Invalid Date" in card footers. Anything unparseable returns null so
+   callers can omit the date instead of rendering "Invalid Date". */
+export function parseDateOnly(value: string | null | undefined): Date | null {
+  if (!value) return null;
+  const m = /^(\d{4})-(\d{2})-(\d{2})(?:[T ].*)?$/.exec(value.trim());
+  if (!m) return null;
+  const [year, month, day] = [Number(m[1]), Number(m[2]), Number(m[3])];
+  const d = new Date(year, month - 1, day);
+  // Reject rollovers such as 2026-02-31 silently becoming 3 Mar.
+  if (d.getFullYear() !== year || d.getMonth() !== month - 1 || d.getDate() !== day) return null;
+  return d;
+}
 export function fmtDate(iso: string) {
-  return new Date(iso + "T00:00:00").toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" });
+  const d = parseDateOnly(iso);
+  return d ? d.toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" }) : "";
 }
 export function fmtDateShort(iso: string) {
-  return new Date(iso + "T00:00:00").toLocaleDateString("en-GB", { day: "numeric", month: "short" });
+  const d = parseDateOnly(iso);
+  return d ? d.toLocaleDateString("en-GB", { day: "numeric", month: "short" }) : "";
 }
 export function relDays(iso: string) {
-  return Math.round((new Date(iso + "T00:00:00").getTime() - new Date(new Date().toDateString()).getTime()) / 86400000);
+  const d = parseDateOnly(iso);
+  if (!d) return NaN;
+  return Math.round((d.getTime() - new Date(new Date().toDateString()).getTime()) / 86400000);
 }
-export function deadlineInfo(iso: string): { label: string; tone: "overdue" | "soon" | "week" | "later" } {
+export function deadlineInfo(iso: string): { label: string; tone: "overdue" | "soon" | "week" | "later" } | null {
   const d = relDays(iso);
+  if (Number.isNaN(d)) return null;
   if (d < 0) return { label: `Overdue ${-d}d`, tone: "overdue" };
   if (d === 0) return { label: "Due today", tone: "soon" };
   if (d === 1) return { label: "Due tomorrow", tone: "soon" };

@@ -83,8 +83,8 @@ export default function PipelineToolbar({
   resultCount?: number; totalCount?: number; resultLabel?: string; showShowingInChips?: boolean;
 }) {
   const [localQ, setLocalQ] = useState(filters.q);
-  const [openFacet, setOpenFacet] = useState<string | null>(null);
-  const [sheetOpen, setSheetOpen] = useState(false);
+  const [filterOpen, setFilterOpen] = useState(false);
+  const filterBtnRef = useRef<HTMLButtonElement>(null);
   const searchRef = useRef<HTMLInputElement>(null);
   const barRef = useRef<HTMLElement>(null);
 
@@ -99,10 +99,10 @@ export default function PipelineToolbar({
       if (e.key === "/" && tag !== "INPUT" && tag !== "TEXTAREA" && tag !== "SELECT") {
         e.preventDefault(); searchRef.current?.focus();
       }
-      if (e.key === "Escape") { setOpenFacet(null); setSheetOpen(false); }
+      if (e.key === "Escape") setFilterOpen(false);
     };
     const outside = (e: MouseEvent) => {
-      if (barRef.current && !barRef.current.contains(e.target as Node)) setOpenFacet(null);
+      if (barRef.current && !barRef.current.contains(e.target as Node)) setFilterOpen(false);
     };
     document.addEventListener("keydown", onKey);
     document.addEventListener("mousedown", outside);
@@ -112,9 +112,12 @@ export default function PipelineToolbar({
     };
   }, []);
   useEffect(() => {
-    document.body.style.overflow = sheetOpen ? "hidden" : "";
+    // Lock scroll only for the mobile bottom-sheet presentation.
+    const mobile = window.matchMedia("(max-width: 767px)").matches;
+    document.body.style.overflow = filterOpen && mobile ? "hidden" : "";
     return () => { document.body.style.overflow = ""; };
-  }, [sheetOpen]);
+  }, [filterOpen]);
+  const closeFilter = () => { setFilterOpen(false); filterBtnRef.current?.focus(); };
 
   const set = (patch: Partial<Filters>) => setFilters({ ...filters, ...patch });
   const toggleIn = (key: FacetKey, value: string) => {
@@ -154,21 +157,6 @@ export default function PipelineToolbar({
     setFilters({ ...EMPTY_FILTERS, q: filters.q });
     setShowArchived?.(false);
   };
-
-  const chips: { label: string; remove: () => void }[] = [];
-  for (const f of facets) {
-    for (const v of filters[f.key]) {
-      const label = f.options.find((o) => o.value === v)?.label || v;
-      chips.push({ label: f.key === "workModes" || f.key === "companies" ? label : `${f.label}: ${label}`,
-        remove: () => toggleIn(f.key, v) });
-    }
-  }
-  if (filters.status) chips.push({ label: STAGE_LABEL[filters.status as keyof typeof STAGE_LABEL] || filters.status, remove: () => set({ status: "" }) });
-  if (filters.deadline) chips.push({ label: `Deadline: ${filters.deadline}`, remove: () => set({ deadline: "" }) });
-  if (filters.tag) chips.push({ label: `#${filters.tag}`, remove: () => set({ tag: "" }) });
-  if (filters.salary) chips.push({ label: filters.salary === "has" ? "Has salary" : "No salary listed", remove: () => set({ salary: "" }) });
-  if (filters.currency) chips.push({ label: filters.currency, remove: () => set({ currency: "" }) });
-  if (showArchivedFilter && showArchived) chips.push({ label: "Archived included", remove: () => setShowArchived?.(false) });
 
   const moreControls = (
     <div className="moreControls">
@@ -220,6 +208,24 @@ export default function PipelineToolbar({
     </div>
   );
 
+  const filterSections = (
+    <>
+      {facets.map((f) => (
+        <div className="filterSection" key={f.key}>
+          <h3>{f.label}
+            {filters[f.key].length > 0 && <span className="countBadge mono">{filters[f.key].length}</span>}
+          </h3>
+          <FacetPanel label={f.label} options={f.options} selected={filters[f.key]}
+            searchable={f.searchable} onToggle={(v) => toggleIn(f.key, v)} />
+        </div>
+      ))}
+      <div className="filterSection">
+        <h3>More{moreCount > 0 && <span className="countBadge mono">{moreCount}</span>}</h3>
+        {moreControls}
+      </div>
+    </>
+  );
+
   return (
     <section className="toolbar facetToolbar" aria-label="Search and filters" ref={barRef}>
       <div className="searchBox">
@@ -232,99 +238,66 @@ export default function PipelineToolbar({
           : <kbd className="kbd" aria-hidden="true">/</kbd>}
       </div>
 
-      <button type="button" className="btn quiet filterToggle" aria-haspopup="dialog"
-        aria-expanded={sheetOpen} onClick={() => setSheetOpen(true)}>
-        <Icon d={icons.filter} />Filters
-        {activeCount > 0 && <span className="countBadge mono">{activeCount}</span>}
-      </button>
+      {showShowingInChips && activeCount > 0 && resultCount != null && totalCount != null && (
+        <span className="showingCount toolbarShowing">Showing <span className="mono">{resultCount}</span> of <span className="mono">{totalCount}</span> {resultLabel}</span>
+      )}
 
-      <div className="facetRow">
-        {facets.map((f) => (
-          <div className="facetWrap" key={f.key}>
-            <button type="button" className={`facetBtn ${filters[f.key].length ? "active" : ""}`}
-              aria-haspopup="true" aria-expanded={openFacet === f.key}
-              onClick={() => setOpenFacet(openFacet === f.key ? null : f.key)}>
-              {f.label}
-              {filters[f.key].length > 0 && <span className="countBadge mono">{filters[f.key].length}</span>}
-              <Icon d={icons.chevD} size={12} />
-            </button>
-            {openFacet === f.key && (
-              <div className="facetPopover" role="dialog" aria-label={`${f.label} filter`}>
-                <FacetPanel label={f.label} options={f.options} selected={filters[f.key]}
-                  searchable={f.searchable} onToggle={(v) => toggleIn(f.key, v)} />
-                {filters[f.key].length > 0 && (
-                  <button type="button" className="resetLink" onClick={() => set({ [f.key]: [] } as Partial<Filters>)}>
-                    Clear {f.label.toLowerCase()}
-                  </button>
-                )}
-              </div>
-            )}
-          </div>
-        ))}
-        <div className="facetWrap">
-          <button type="button" className={`facetBtn ${moreCount ? "active" : ""}`}
-            aria-haspopup="true" aria-expanded={openFacet === "more"}
-            onClick={() => setOpenFacet(openFacet === "more" ? null : "more")}>
-            More
-            {moreCount > 0 && <span className="countBadge mono">{moreCount}</span>}
-            <Icon d={icons.chevD} size={12} />
-          </button>
-          {openFacet === "more" && (
-            <div className="facetPopover morePopover" role="dialog" aria-label="More filters">
-              {moreControls}
+      {/* Issue #26: Filter + Board/List + Add job form one action group
+          pinned to the toolbar's far right; search stays on the left.
+          Desktop Filter opens a popover; mobile opens a bottom sheet. */}
+      <div className="toolbarActions">
+      <div className="filterWrap">
+        <button ref={filterBtnRef} type="button"
+          className={`btn quiet filterBtn ${activeCount ? "active" : ""}`}
+          aria-haspopup="dialog" aria-expanded={filterOpen}
+          onClick={() => setFilterOpen(!filterOpen)}>
+          <Icon d={icons.filter} size={15} />Filter
+          {activeCount > 0 && <span className="countBadge mono">{activeCount}</span>}
+          <Icon d={icons.chevD} size={12} />
+        </button>
+        {filterOpen && (
+          <div className="filterPopover" role="dialog" aria-label="Filters">
+            <div className="filterGrid">{filterSections}</div>
+            <div className="filterPopoverFoot">
+              <button type="button" className="resetLink" onClick={clearAll} disabled={activeCount === 0}>Clear all</button>
+              {resultCount != null && totalCount != null && (
+                <span className="showingCount">Showing <span className="mono">{resultCount}</span> of <span className="mono">{totalCount}</span> {resultLabel}</span>
+              )}
+              <button type="button" className="btn primary small" onClick={closeFilter}>Done</button>
             </div>
-          )}
-        </div>
-        {activeCount > 0 && (
-          <button type="button" className="resetLink" onClick={clearAll}>Clear all</button>
+          </div>
         )}
       </div>
 
-      {/* Issue #24: Board/List, Filters (facet row / mobile sheet above) and
-          Add job read as one grouped cluster at the toolbar's right edge. */}
       {(showViewToggle || onAddJob) && (
         <div className="toolbarCluster">
           {showViewToggle && (
             <div className="toggle iconToggle" role="group" aria-label="View">
               <button type="button" className={view === "board" ? "active" : ""}
                 aria-label="Board view" aria-pressed={view === "board"} title="Board view"
-                onClick={() => setView("board")}><Icon d={icons.board} size={17} /><span className="toggleLabel">Board</span></button>
+                onClick={() => setView("board")}><Icon d={icons.board} size={16} /></button>
               <button type="button" className={view === "list" ? "active" : ""}
                 aria-label="List view" aria-pressed={view === "list"} title="List view"
-                onClick={() => setView("list")}><Icon d={icons.list} size={17} /><span className="toggleLabel">List</span></button>
+                onClick={() => setView("list")}><Icon d={icons.list} size={16} /></button>
             </div>
           )}
           {onAddJob && (
             <button type="button" className="btn primary toolbarAdd" onClick={onAddJob}>
-              <Icon d={icons.plus} />Add job
+              <Icon d={icons.plus} size={15} />Add job
             </button>
           )}
         </div>
       )}
+      </div>
 
-      {chips.length > 0 && (
-        <div className="appliedChips" aria-label="Applied filters">
-          {chips.map((c) => (
-            <button key={c.label} type="button" className="appliedChip"
-              aria-label={`Remove filter ${c.label}`} onClick={c.remove}>
-              {c.label}<Icon d={icons.x} size={12} />
-            </button>
-          ))}
-          <button type="button" className="resetLink" onClick={clearAll}>Clear all</button>
-          {showShowingInChips && resultCount != null && totalCount != null && (
-            <span className="showingCount">Showing <span className="mono">{resultCount}</span> of <span className="mono">{totalCount}</span> {resultLabel}</span>
-          )}
-        </div>
-      )}
-
-      {sheetOpen && (
-        <div className="sheetScrim" onClick={() => setSheetOpen(false)}>
+      {filterOpen && (
+        <div className="sheetScrim" onClick={closeFilter}>
           <div className="filterSheet" role="dialog" aria-modal="true" aria-label="Filters"
             onClick={(e) => e.stopPropagation()}>
             <div className="filterSheetHead">
-              <h2>Filters{activeCount > 0 && <span className="countBadge mono">{activeCount}</span>}</h2>
+              <h2>Filter{activeCount > 0 && <span className="countBadge mono">{activeCount}</span>}</h2>
               <button type="button" className="iconBtn" aria-label="Close filters"
-                onClick={() => setSheetOpen(false)}><Icon d={icons.x} /></button>
+                onClick={closeFilter}><Icon d={icons.x} /></button>
             </div>
             <div className="filterSheetBody">
               {facets.map((f) => (
@@ -343,7 +316,7 @@ export default function PipelineToolbar({
             </div>
             <div className="filterSheetFoot">
               <button type="button" className="btn quiet" onClick={clearAll}>Clear all</button>
-              <button type="button" className="btn primary" onClick={() => setSheetOpen(false)}>
+              <button type="button" className="btn primary" onClick={closeFilter}>
                 Show {resultCount != null ? <span className="mono">{resultCount}</span> : ""} {resultLabel}
               </button>
             </div>

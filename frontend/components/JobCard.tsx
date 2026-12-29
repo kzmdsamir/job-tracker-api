@@ -36,6 +36,9 @@ export default function JobCard({ app, actions, dragging, onDragStart, onDragEnd
   const workMode = workModeRaw;
   const followOverdue = app.follow_up_due_at ? relDays(app.follow_up_due_at) < 0 : false;
   const dl = job?.deadline ? deadlineInfo(job.deadline) : null;
+  // Empty string for missing/unparseable dates: omit, never "Invalid Date".
+  const appliedDate = app.applied_at ? fmtDateShort(app.applied_at) : "";
+  const followUpDate = app.follow_up_due_at ? fmtDateShort(app.follow_up_due_at) : "";
 
   return (
     <article className={`jobCard ${dragging ? "dragging" : ""} ${menu ? "is-menu-open" : ""}`} draggable
@@ -67,20 +70,28 @@ export default function JobCard({ app, actions, dragging, onDragStart, onDragEnd
           long title and the salary can never collide or squeeze each other. */}
       {salary && (
         <div className="cardSalaryRow">
-          <span className="cardSalaryLabel">Salary</span>
           <span className="cardSalary mono" title={`Salary ${salary}`}>{salary}</span>
         </div>
       )}
 
-      {(job?.location || workMode || tech.length > 0) && (
-        <div className="cardMeta">
-          {job?.location && workMode?.toLowerCase() !== job.location.toLowerCase() && (
-            <span className="metaLoc" title={job.location}><Icon d={icons.pin} size={11} />{job.location}</span>
+      {((job?.location || workMode) || tech.length > 0) && (
+        <div className="cardMetaBlock">
+          {(job?.location || workMode) && (
+            <div className="cardMeta">
+              {job?.location && workMode?.toLowerCase() !== job.location.toLowerCase() && (
+                <span className="metaLoc" title={job.location}><Icon d={icons.pin} size={11} />{job.location}</span>
+              )}
+              {workMode && <span className="metaMode">{workMode}</span>}
+            </div>
           )}
-          {workMode && <span className="metaMode">{workMode}</span>}
-          {/* Tags capped at 2 + "+N" so metadata stays one calm row. */}
-          {tech.slice(0, 2).map((t) => <span className="chip tech" key={t} title={t}>{t}</span>)}
-          {tech.length > 2 && <span className="chip tech chipMore" title={tech.join(", ")} aria-label={`${tech.length - 2} more tags: ${tech.slice(2).join(", ")}`}>+{tech.length - 2}</span>}
+          {/* Tags on their own row (capped 2 + "+N") so they never ragged-wrap
+              onto the end of the location/work-mode line. */}
+          {tech.length > 0 && (
+            <div className="cardTags">
+              {tech.slice(0, 2).map((t) => <span className="chip tech" key={t} title={t}>{t}</span>)}
+              {tech.length > 2 && <span className="chip tech chipMore" title={tech.join(", ")} aria-label={`${tech.length - 2} more tags: ${tech.slice(2).join(", ")}`}>+{tech.length - 2}</span>}
+            </div>
+          )}
         </div>
       )}
 
@@ -101,8 +112,8 @@ export default function JobCard({ app, actions, dragging, onDragStart, onDragEnd
       <div className="cardFoot">
         <div className="cardDates">
           {dl && <span className={`deadline ${dl.tone}`}><Icon d={icons.clock} size={11} />{dl.label}</span>}
-          {app.applied_at && <span className="appliedDate mono">{app.status === "saved" ? "Saved" : "Applied"} {fmtDateShort(app.applied_at)}</span>}
-          {app.follow_up_due_at && <span className="appliedDate mono">Follow up {fmtDateShort(app.follow_up_due_at)}</span>}
+          {appliedDate && <span className="appliedDate mono">{app.status === "saved" ? "Saved" : "Applied"} {appliedDate}</span>}
+          {followUpDate && <span className="appliedDate mono">Follow up {followUpDate}</span>}
         </div>
         <StatusPillSelect status={app.status} label={`Status for ${job?.title || "job"}`} onChange={(s) => actions.onMove(app, s)} />
       </div>
