@@ -24,6 +24,9 @@ html[data-theme="dark"]{
   --shadow-card:0 1px 2px rgba(0,0,0,.4),0 4px 16px -8px rgba(0,0,0,.6);
   --shadow-float:0 4px 8px -2px rgba(0,0,0,.5),0 16px 40px -12px rgba(0,0,0,.8);
   --frost:rgba(9,9,11,.82);
+  /* Muted but distinct stage dots on dark: slate / blue / violet / amber. */
+  --saved:#94A3B8; --applied:#60A5FA; --screening:#A78BFA; --interview:#FBBF24;
+  --offer:#34D399; --rejected:#FB7185; --accepted:#34D399;
   --column-bg:#101013; --card-bg:#1D1D22; --card-border:#303038;
 }
 *{box-sizing:border-box}
@@ -217,7 +220,10 @@ html[data-theme="dark"] .kpi.danger .kpiValue,html[data-theme="dark"] .kpi.dange
 .colCount{color:var(--muted);font-size:12px;background:var(--surface);border:1px solid var(--border);
   border-radius:9999px;padding:0 8px;line-height:19px}
 .colAdd{margin-left:auto}
-.columnBody{display:flex;flex-direction:column;gap:10px;overflow-y:auto;min-height:0;min-width:0;padding-right:2px;
+.columnBody{display:flex;flex-direction:column;gap:10px;overflow-y:auto;min-height:0;min-width:0;
+  /* Room for the 2px focus outline + 2px offset and hover lift/shadow,
+     so first/last cards never clip against the scroll container. */
+  padding:5px 5px 9px;scroll-padding-top:8px;scroll-padding-bottom:8px;
   scrollbar-width:thin;scrollbar-color:var(--scroll-thumb) transparent}
 .columnBody::-webkit-scrollbar{width:6px}
 .columnBody::-webkit-scrollbar-track{background:transparent}
@@ -234,9 +240,20 @@ html[data-theme="dark"] .kpi.danger .kpiValue,html[data-theme="dark"] .kpi.dange
 .jobCard:hover{box-shadow:var(--shadow-float);transform:translateY(-1px)}
 .jobCard.dragging{opacity:.45;cursor:grabbing}
 .cardTop{display:flex;gap:10px;align-items:flex-start}
-.monogram{width:36px;height:36px;border-radius:9px;flex:none;display:inline-flex;align-items:center;
-  justify-content:center;font-weight:700;font-size:13px}
-.monogram.large{width:44px;height:44px;font-size:15px;border-radius:11px}
+/* Company monogram: quiet glass tile, never a solid bright pastel block.
+   --mono-hue is set inline per company (deterministic); fill/border/text
+   stay low-contrast in both themes so titles lead the hierarchy. */
+.monogram{width:34px;height:34px;border-radius:8px;flex:none;display:inline-flex;align-items:center;
+  justify-content:center;font-weight:600;font-size:12px;letter-spacing:.02em;
+  background:hsl(var(--mono-hue,258) 45% 45% / .07);
+  border:1px solid hsl(var(--mono-hue,258) 45% 40% / .20);
+  color:hsl(var(--mono-hue,258) 45% 30%)}
+html[data-theme="dark"] .monogram{
+  background:hsl(var(--mono-hue,258) 55% 62% / .11);
+  border-color:hsl(var(--mono-hue,258) 55% 68% / .20);
+  color:hsl(var(--mono-hue,258) 65% 82%)}
+.monogram.large{width:40px;height:40px;font-size:13px;border-radius:9px}
+.companyCard .monogram{width:36px;height:36px}
 .cardTitles{flex:1;min-width:0}
 .cardTitles h3{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
 .cardTitles p{margin:2px 0 0;color:var(--muted);font-size:12.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -614,10 +631,17 @@ button.staleRow:hover{background:var(--surface-2)}
 .settingsOverview{display:flex;gap:14px;align-items:flex-start;justify-content:space-between;border:1px solid var(--border);border-radius:var(--r-card);padding:16px;background:var(--accent-soft);margin:14px 0}
 .settingsOverviewMain{display:flex;flex-direction:column;gap:7px;min-width:0}
 .settingsOverviewMain small{color:var(--muted);font-size:12.5px}
-.settingsScope{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin:0 0 10px}
-.settingsScopeCard{text-align:left;border:1px solid var(--border);border-radius:var(--r-card);background:var(--surface);color:var(--text);padding:14px;cursor:pointer;display:flex;flex-direction:column;gap:5px;min-height:44px}
+.settingsScope{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin:0 0 10px;align-items:stretch}
+.settingsScopeCard{text-align:left;border:1px solid var(--border);border-radius:var(--r-card);background:var(--surface);color:var(--text);padding:14px;cursor:pointer;display:flex;flex-direction:column;align-items:flex-start;gap:8px;min-height:112px;height:100%;transition:border-color .15s,box-shadow .15s,background .15s}
+.settingsScopeCard:hover{border-color:var(--muted)}
 .settingsScopeCard.active{border-color:var(--accent);box-shadow:0 0 0 2px var(--accent-soft)}
-.settingsScopeCard small{color:var(--muted);line-height:1.45}
+.settingsScopeCard:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.settingsScopeHead{display:flex;align-items:center;gap:8px;width:100%;min-width:0}
+.settingsScopeHead b{font-size:14px;line-height:1.25}
+.settingsScopeIcon{width:28px;height:28px;flex:none;display:inline-flex;align-items:center;justify-content:center;border-radius:8px;background:var(--accent-soft);color:var(--accent);border:1px solid var(--border)}
+.settingsScopeChip{display:inline-flex;align-items:center;max-width:100%;padding:3px 8px;border:1px solid var(--border);border-radius:9999px;background:var(--surface-2);color:var(--text-2);font-size:11px;line-height:1.35;overflow-wrap:anywhere}
+.settingsScopeTag{margin-left:auto;flex:none;color:var(--muted);font-size:10.5px;font-weight:650;letter-spacing:.02em}
+.settingsScopeCard small{color:var(--muted);font-size:12.5px;line-height:1.45}
 .settingsTabs{display:flex;gap:6px;overflow-x:auto;padding:4px 0 10px;scrollbar-width:thin}
 .settingsTabs button{flex:none;border:1px solid var(--border);background:var(--surface);color:var(--muted);border-radius:9999px;padding:8px 14px;font-weight:650;cursor:pointer;min-height:44px}
 .settingsTabs button.active{background:var(--accent);border-color:var(--accent);color:#fff}
@@ -1026,3 +1050,175 @@ html[data-theme="dark"] .cardSalaryRow .cardSalary{color:#A5B4FC}
 @media (min-width:768px){
   .cardTags .chip{min-height:22px;padding:2px 7px;font-size:11px}
 }
+
+/* Issue #28 follow-up (owner feedback): card restyle reverted to the approved
+   style. affectUI patterns are used only where they fit — Add Job form fields
+   (label + hint + error in place, prefix icon, suffix, clearable, paste-to-tags)
+   in the existing indigo tokens, and mobile non-Pipeline pages as a list. */
+.drawer input,.drawer select,.drawer textarea{background:var(--surface-2);border-radius:10px;min-height:40px}
+.drawer textarea{min-height:0;line-height:1.55}
+.drawer input:hover,.drawer select:hover,.drawer textarea:hover{border-color:var(--muted)}
+.drawer input:focus,.drawer select:focus,.drawer textarea:focus{background:var(--surface);border-color:var(--accent)}
+.drawer input[aria-invalid="true"],.drawer textarea[aria-invalid="true"]{border-color:var(--danger);background:var(--danger-soft)}
+.drawer .tagInput{background:var(--surface-2);border-radius:10px}
+.drawer .tagInput:focus-within{background:var(--surface)}
+.drawer .tagInput input{background:transparent;min-height:28px}
+.formSection{display:flex;align-items:center;gap:10px;margin:8px 0 -3px;font-size:11.5px;font-weight:700;
+  letter-spacing:.07em;text-transform:uppercase;color:var(--muted)}
+.formSection::after{content:"";flex:1;height:1px;background:var(--border)}
+.formGrid>.formSection:first-child{margin-top:0}
+.labelRow{display:flex;align-items:baseline;gap:4px}
+.labelRow .opt{margin-left:auto;font-size:11.5px;font-weight:500;color:var(--muted)}
+.req{color:var(--accent);font-weight:700}
+.fieldHint{font-size:12px;font-weight:400;color:var(--muted);line-height:1.4}
+.fieldCount{align-self:flex-end}
+.pasteBar .fieldHint{display:block;margin-top:8px}
+.inputWrap{position:relative;display:block;flex:1;min-width:0}
+.inputWrap input{width:100%}
+.inputWrap:has(.inputIcon) input{padding-left:36px}
+.inputWrap:has(.inputClear) input{padding-right:36px}
+.inputIcon{position:absolute;left:11px;top:50%;transform:translateY(-50%);display:inline-flex;
+  color:var(--muted);pointer-events:none}
+.inputSuffix{position:absolute;right:11px;top:50%;transform:translateY(-50%);font-size:11.5px;
+  font-weight:650;letter-spacing:.04em;color:var(--muted);pointer-events:none}
+.inputWrap input.hasSuffix{padding-right:48px}
+.inputClear{position:absolute;right:6px;top:50%;transform:translateY(-50%);width:26px;height:26px;
+  display:inline-flex;align-items:center;justify-content:center;border:0;border-radius:7px;
+  background:transparent;color:var(--muted);cursor:pointer}
+.inputClear:hover{background:var(--surface-2);color:var(--text)}
+@media (max-width:767px){
+  .drawer input,.drawer select{min-height:46px;font-size:16px}
+  .drawer textarea{font-size:16px}
+  .segmented{display:flex;width:100%}
+  .segmented button{flex:1;min-height:40px}
+  /* Mobile list view: Applications, Jobs and Companies are one divided list,
+     not floating cards. Pipeline board cards are untouched. */
+  .list.mobileList,.companyGrid{gap:0;background:var(--surface);border:1px solid var(--border);
+    border-radius:14px;overflow:hidden;box-shadow:var(--shadow-card)}
+  .list.mobileList .listRow,.companyGrid .companyCard{border:0;border-radius:0;box-shadow:none;
+    border-bottom:1px solid var(--border);padding:13px 14px;background:transparent;height:auto}
+  .list.mobileList .listRow:last-child,.companyGrid .companyCard:last-child{border-bottom:0}
+  .companyGrid .companyCard:hover{box-shadow:none;transform:none}
+  .companyGrid .emptyState,.list.mobileList .emptyState{border:0;border-radius:0;margin:0}
+  .list.mobileList .listMain{min-width:0}
+}
+.inputIcon{line-height:0}
+@media (max-width:767px){
+  .list.mobileList .listRow{align-items:flex-start}
+  .companyGrid .companyCard{display:grid;grid-template-columns:auto 1fr auto;column-gap:12px;row-gap:7px;align-items:start}
+  .companyGrid .companyHead{display:contents}
+  .companyGrid .chipRow,.companyGrid .companyCard .rowActions{grid-column:2}
+  .companyGrid .companyCard .rowActions{padding-top:2px}
+}
+@media (max-width:767px){
+  .companyGrid .companyCard .monogram{grid-column:1;grid-row:1}
+  .companyGrid .companyHead a{grid-column:3;grid-row:1}
+  .companyGrid .companyCard>b{grid-column:2;grid-row:1;align-self:center;min-width:0}
+  .companyGrid .companyCard>small{grid-column:2}
+}
+
+/* Cohesive polish: desktop Companies cards + limited-data mobile list rows */
+.companyCard{gap:12px;padding:16px}
+.companyCard:hover{box-shadow:var(--shadow-card);transform:none;border-color:var(--muted)}
+.companyHead{align-items:center}
+.companyHead .listMain{min-width:0}
+.companyHead .listMain b{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.companyRoles{color:var(--muted);font-size:12px;white-space:nowrap}
+.companyChevron{display:none;color:var(--muted);font-size:18px;line-height:1}
+.companyMetrics{margin:0;color:var(--muted);font-size:12.5px}
+.companyFoot{margin-top:auto;padding-top:11px;border-top:1px solid var(--border);
+  display:flex;align-items:center;justify-content:space-between;gap:10px}
+.companyFoot small{color:var(--muted);font-size:12px}
+@media (max-width:767px){
+  /* Rows show only what matters: title, company, one meta line, stage. */
+  .list.mobileList .listRow{padding:12px 14px;gap:11px;flex-wrap:nowrap}
+  .list.mobileList .listMain b{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;line-height:1.3}
+  .list.mobileList .rowCompany{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .list.mobileList .metaRow{flex-wrap:nowrap;overflow:hidden;white-space:nowrap;margin-top:2px}
+  .list.mobileList .chip.tech,.list.mobileList .deadlineBadge{display:none}
+  .list.mobileList .rowActions{margin-left:0}
+  .list.mobileList .rowActions .btn{display:none}
+  .list.mobileList .rowSide{align-items:flex-end;gap:4px;flex-shrink:0}
+  .appRow{flex-direction:column;align-items:stretch!important;gap:5px}
+  .appRowHead{display:flex;align-items:center;gap:11px}
+  .appRow .metaRow .cardSalary,.appRow .metaRow .metaLoc{display:none}
+  .appRow .nextCallout{margin:0;padding:0;border:0;background:transparent}
+  .appRow .nextText{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .appRow .rowActions{position:absolute}
+  .list.mobileList .appRow{position:relative;padding-right:48px}
+  .appRow .rowActions{right:8px;bottom:8px}
+  .companyGrid .companyCard{display:block;padding:12px 14px}
+  .companyGrid .companyHead{display:flex}
+  .companyGrid .companyMetrics,.companyGrid .companyFoot{display:none}
+  .companyChevron{display:block}
+}
+@media (max-width:767px){
+  .list.mobileList .monogram,.companyGrid .companyCard .monogram{width:32px;height:32px;border-radius:8px;font-size:11.5px}
+  .list.mobileList .listMain{flex:1 1 auto;min-width:0}
+  .list.mobileList .metaRow{min-width:0;max-width:100%}
+  .list.mobileList .metaLoc{overflow:hidden;text-overflow:ellipsis}
+  .list.mobileList .rowActions{flex-shrink:0}
+}
+
+/* Table clipping fix: fixed px columns for values that must never slice,
+   flexible role/next columns absorb the rest; wrap scrolls at laptop widths. */
+.dataTable.jobsTable{min-width:1180px}
+.dataTable.appsTable,.listTable table{min-width:1080px}
+.colLocPx{width:150px}.colSalaryPx{width:148px}.colDeadlinePx{width:140px}
+.colDatePx{width:124px}.colStatusPx{width:152px}.colActionsPx{width:118px}
+.colActionsWidePx{width:248px}
+.dataTable td,.listTable td{overflow:visible}
+.cellNowrap{white-space:nowrap;font-variant-numeric:tabular-nums}
+.deadlineBadge{white-space:nowrap;font-variant-numeric:tabular-nums}
+.dataTable .rowActions,.listTable .rowActions{gap:8px;flex-wrap:nowrap;white-space:nowrap}
+.nextTruncate{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;
+  overflow:hidden;overflow-wrap:anywhere;line-height:1.45}
+.roleCell .listMain b{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+/* Jobs sort grouped with Filter: neutral border, indigo only on focus. */
+.sortPill select{height:36px;min-height:36px;border:1px solid var(--border)}
+.sortPill select:focus-visible{outline:2px solid var(--accent);outline-offset:1px;border-color:var(--accent)}
+@media (max-width:767px){
+  /* 2 tight rows: search, then Filter left / Sort right. */
+  .facetToolbar .toolbarActions{justify-content:space-between}
+  .filterBtn,.sortPill select{height:40px;min-height:40px}
+  .sortPill select{max-width:168px}
+  /* Mobile Applications: quiet NEXT line, no meta clutter. */
+  .appRow .nextCallout{font-size:12.5px;color:var(--muted);display:flex;gap:7px;align-items:baseline}
+  .appRow .nextCallout>span:first-child{font-size:10.5px;font-weight:700;letter-spacing:.05em;
+    text-transform:uppercase;color:var(--accent);flex:none}
+}
+/* Analytics -clean polish: hairlines, tabular numbers, one indigo accent. */
+.analyticsKpis .kpi{height:100%;box-shadow:none}
+.analyticsKpis .kpiValue{font-variant-numeric:tabular-nums}
+.analyticsKpis .kpi.warn{background:var(--surface);border-color:var(--border)}
+.analyticsPanel{box-shadow:none}
+.analyticsPanel h2{font-size:15px;font-weight:650;margin-bottom:12px}
+.analyticsPanel .funnelBar{height:8px;background:var(--surface-2)}
+.analyticsPanel .funnelFill{background:var(--accent);opacity:.82}
+.analyticsPanel .funnelNum{font-variant-numeric:tabular-nums}
+.analyticsPanel .velocityBars{border-bottom:1px solid var(--border);padding-bottom:0}
+.analyticsPanel .velocityBar{background:var(--accent);opacity:.82;max-width:36px}
+.analyticsPanel .velocityNum,.analyticsPanel .velocityLabel{font-variant-numeric:tabular-nums}
+.analyticsPanel .chip{font-variant-numeric:tabular-nums}
+.analyticsPanel.skeleton{display:flex;flex-direction:column;gap:12px}
+@media (prefers-reduced-motion:reduce){.analyticsPanel .funnelFill{transition:none}}
+html[data-theme] .analyticsKpis .kpi.warn{background:var(--surface);border-color:var(--border)}
+@media (max-width:767px){
+  .facetToolbar .toolbarActions{flex:1 1 100%}
+  .appRowHead .pill{flex:none;padding:3px 8px;font-size:11.5px}
+  .appRowHead .listMain{flex:1 1 auto;min-width:0}
+  .appRowHead .listMain b{font-size:14px}
+}
+@media (max-width:767px){.facetToolbar .sortPill{flex:none;margin-left:auto}}
+@media (max-width:767px){.facetToolbar .sortPill select{width:auto}}
+@media (max-width:767px){.facetToolbar .sortPill{width:auto}}
+@media (max-width:767px){
+  .appRow .rowCompany{display:flex;gap:4px;align-items:baseline}
+  .appRow .rowCompanyName{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
+  .appRow .rowDate{flex:none}
+}
+
+/* Issue #34: Analytics definitions stay visible beside the funnel. */
+.analyticsFunnelNote{margin:4px 0 10px;line-height:1.5}
+.analyticsPanel .chipRow + .analyticsFunnelNote{margin:10px 0 0}
+@media (prefers-reduced-motion:reduce){.settingsScopeCard{transition:none}}

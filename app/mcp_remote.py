@@ -298,7 +298,7 @@ def build_remote_mcp() -> MCPServer:
     ) -> dict[str, Any]:
         """Event-backed funnel/response/ghosting analytics with exact ratios.
 
-        window_days must be 30 or 90 (use REST ?window_days=all for all
+        window_days must be 7, 30, or 90 (use REST ?window_days=all for all
         time). Rates carry numerator/denominator; insufficient_data when
         the denominator is zero. Archived rows are excluded.
         """

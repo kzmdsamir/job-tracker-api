@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type { Company, Job } from "../lib/api";
 import { STATUSES } from "../lib/api";
 import { STAGE_LABEL } from "../lib/utils";
@@ -72,13 +72,15 @@ function FacetPanel({ label, options, selected, onToggle, searchable }: {
 export default function PipelineToolbar({
   filters, setFilters, companies, jobs = [], view, setView,
   showViewToggle = true, showArchived, setShowArchived, showArchivedFilter = false,
-  resultCount, totalCount, resultLabel = "jobs", showShowingInChips = true, onAddJob,
+  resultCount, totalCount, resultLabel = "jobs", showShowingInChips = true, onAddJob, trailing,
 }: {
   filters: Filters; setFilters: (f: Filters) => void; companies: Company[]; jobs?: Job[];
   view: "board" | "list"; setView: (v: "board" | "list") => void; showViewToggle?: boolean;
   /* Issue #24: when set, the toolbar owns the single "Add job" action,
      grouped with Board/List + Filters (Pipeline desktop). */
   onAddJob?: () => void;
+  /* Extra control grouped with Filter (Jobs sort) so mobile stays 2 rows. */
+  trailing?: ReactNode;
   showArchived?: boolean; setShowArchived?: (value: boolean) => void; showArchivedFilter?: boolean;
   resultCount?: number; totalCount?: number; resultLabel?: string; showShowingInChips?: boolean;
 }) {
@@ -269,6 +271,7 @@ export default function PipelineToolbar({
         )}
       </div>
 
+      {trailing}
       {(showViewToggle || onAddJob) && (
         <div className="toolbarCluster">
           {showViewToggle && (

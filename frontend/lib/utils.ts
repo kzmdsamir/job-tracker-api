@@ -44,10 +44,25 @@ export function deadlineInfo(iso: string): { label: string; tone: "overdue" | "s
   if (d <= 7) return { label: `Due in ${d} days`, tone: "week" };
   return { label: `Due ${fmtDate(iso)}`, tone: "later" };
 }
+const LEGAL_SUFFIXES = new Set([
+  "ltd", "limited", "inc", "llc", "corp", "corporation", "company", "co",
+  "pvt", "private", "plc", "gmbh", "sarl", "bv",
+]);
 export function companyInitials(name: string): string {
-  const words = (name || "").split(/[^A-Za-z0-9]+/).filter(Boolean);
+  let words = (name || "").split(/[^A-Za-z0-9]+/).filter(Boolean);
   if (!words.length) return "?";
+  // Drop trailing legal suffixes ("Acme Ltd" -> "AC", not "AL") when a
+  // real name word remains; "Innjoy Technology Ltd" still gives "IT".
+  while (words.length > 1 && LEGAL_SUFFIXES.has(words[words.length - 1].toLowerCase())) {
+    words = words.slice(0, -1);
+  }
+  // Multi-word: first letters of the first two words
+  // ("Nagorik Technologies" -> "NT", "Sample Studio" -> "SS").
   if (words.length >= 2) return (words[0][0] + words[1][0]).toUpperCase();
+  // Single word: honour camelCase humps ("WorkSprout" -> "WS",
+  // "GoInnovior" -> "GI"); otherwise first two letters ("Riseup" -> "RI").
+  const humps = words[0].split(/(?<=[a-z0-9])(?=[A-Z])|(?<=[A-Z])(?=[A-Z][a-z])/).filter(Boolean);
+  if (humps.length >= 2) return (humps[0][0] + humps[1][0]).toUpperCase();
   return words[0].slice(0, 2).toUpperCase();
 }
 export function hashHue(name: string) {

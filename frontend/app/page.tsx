@@ -2,10 +2,10 @@
 import { FormEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Application, Company, Job, Note, Page, STATUSES, Stats, Status, User, api, ApiError, SESSION_EXPIRED_EVENT } from "../lib/api";
 import {
-  JobExtras, NEXT_STAGE, STAGE_LABEL, deadlineInfo, fmtDate, fmtSalary, hashHue,
-  companyInitials, inferWorkMode, loadExtras, relDays, todayISO,
+  JobExtras, NEXT_STAGE, STAGE_LABEL, deadlineInfo, fmtDate, fmtDateShort, fmtSalary,
+  inferWorkMode, loadExtras, relDays, todayISO,
 } from "../lib/utils";
-import { ConfirmDialog, DeadlineBadge, EmptyState, Icon, OverflowMenu, SkeletonBoard, Spinner, StatusPill, StatusPillSelect, Toast, Toasts, icons } from "../components/ui";
+import { CompanyMonogram, ConfirmDialog, DeadlineBadge, EmptyState, Icon, OverflowMenu, SkeletonBoard, Spinner, StatusPill, StatusPillSelect, Toast, Toasts, icons } from "../components/ui";
 import KpiStrip from "../components/KpiStrip";
 import PipelineToolbar, { EMPTY_FILTERS, Filters, NOT_SPECIFIED } from "../components/PipelineToolbar";
 import JobCard from "../components/JobCard";
@@ -759,7 +759,7 @@ export default function Home() {
               <>
               <div className="tableWrap listTable">
                 <table>
-                  <colgroup><col className="colRole" /><col className="colStatus" /><col className="colDate" /><col className="colDate" /><col className="colNext" /><col className="colActions" /></colgroup>
+                  <colgroup><col className="colRoleFlex" /><col className="colStatusPx" /><col className="colDatePx" /><col className="colDeadlinePx" /><col className="colNextFlex" /><col className="colActionsPx" /></colgroup>
                   <thead><tr><th>Role &amp; Company</th><th>Status</th><th>Applied</th><th>Deadline</th><th>Next Step</th><th aria-label="Actions" /></tr></thead>
                   <tbody>
                     {filteredApps.length === 0
@@ -772,7 +772,7 @@ export default function Home() {
                           <td><StatusPillSelect status={app.status} label={`Status for ${app.job?.title || "job"}`} onChange={(s) => void moveStatus(app, s)} /></td>
                           <td className="mono">{app.applied_at ? fmtDate(app.applied_at) : "–"}</td>
                           <td>{app.job?.deadline ? <DeadlineBadge iso={app.job.deadline} /> : "–"}</td>
-                          <td className="nextCell">{app.next_step || "–"}</td>
+                          <td className="nextCell">{app.next_step ? <span className="nextTruncate" title={app.next_step}>{app.next_step}</span> : "–"}</td>
                           <td><div className="rowActions">
                             {app.job && <button type="button" className="btn quiet small" onClick={() => openDrawer(formForJob(app.job!), app.job!.id)}>Edit</button>}
                             {app.job && <OverflowMenu label={`More actions for ${app.job.title}`} items={[{ label: "Delete", icon: icons.trash, danger: true, onClick: () => askDeleteJob(app.job!, app) }]} />}
@@ -813,14 +813,12 @@ export default function Home() {
         {view === "jobs" && (
           <>
             <div className="pageHead">
-              <div><h1>Jobs</h1><p className="sub"><span className="mono">{jobs.length}</span> tracked role{jobs.length === 1 ? "" : "s"}</p></div>
+              <div><h1>Jobs</h1><p className="sub"><span className="mono">{filteredJobs.length}</span> of <span className="mono">{jobs.length}</span> roles</p></div>
               <div className="headActions">
                 <button type="button" className="btn primary" onClick={() => openDrawer(EMPTY_JOB_FORM, null)}><Icon d={icons.plus} />Add job</button>
               </div>
             </div>
-            <PipelineToolbar filters={filters} setFilters={setFilters} companies={companies} jobs={jobs} view={boardView} setView={setBoardView} showViewToggle={false} showArchived={showArchived} setShowArchived={setShowArchived} showArchivedFilter resultCount={filteredJobs.length} totalCount={jobs.length} resultLabel="jobs" showShowingInChips={false} />
-            <div className="sortRow">
-              <span className="showingCount">Showing <span className="mono">{filteredJobs.length}</span> of <span className="mono">{jobs.length}</span> jobs</span>
+            <PipelineToolbar filters={filters} setFilters={setFilters} companies={companies} jobs={jobs} view={boardView} setView={setBoardView} showViewToggle={false} showArchived={showArchived} setShowArchived={setShowArchived} showArchivedFilter resultCount={filteredJobs.length} totalCount={jobs.length} resultLabel="jobs" showShowingInChips={false} trailing={(
               <label className="filterPill sortPill"><span className="srOnly">Sort jobs</span>
                 <select aria-label="Sort jobs" value={jobSort} onChange={(e) => setJobSort(e.target.value)}>
                   <option value="newest">Sort: Newest</option>
@@ -831,10 +829,10 @@ export default function Home() {
                   <option value="updated">Sort: Recently updated</option>
                 </select>
               </label>
-            </div>
+            )} />
             <div className="tableWrap desktopTable">
-              <table className="dataTable">
-                <colgroup><col style={{ width: "28%" }} /><col style={{ width: "14%" }} /><col style={{ width: "12%" }} /><col style={{ width: "11%" }} /><col style={{ width: "11%" }} /><col style={{ width: "24%" }} /></colgroup>
+              <table className="dataTable jobsTable">
+                <colgroup><col className="colRoleFlex" /><col className="colLocPx" /><col className="colSalaryPx" /><col className="colDeadlinePx" /><col className="colStatusPx" /><col className="colActionsWidePx" /></colgroup>
                 <thead><tr><th>Company &amp; Role</th><th>Location / Mode</th><th>Salary</th><th>Deadline</th><th>Stage</th><th>Next Action</th></tr></thead>
                 <tbody>
                   {filteredJobs.length === 0
@@ -848,12 +846,12 @@ export default function Home() {
                       return (
                         <tr key={job.id}>
                           <td><div className="roleCell">
-                            <span className="monogram" style={{ background: `hsl(${hashHue(job.company?.name || job.title)} 65% 90%)`, color: `hsl(${hashHue(job.company?.name || job.title)} 55% 32%)` }} aria-hidden="true">{companyInitials(job.company?.name || job.title)}</span>
+                            <CompanyMonogram name={job.company?.name || job.title} />
                             <div className="listMain"><b title={job.title}>{job.title}</b><small>{job.company?.name || "No company"}</small></div>
                           </div></td>
                           <td>{job.location || mode || <span className="mutedCell">—</span>}{job.location && mode && mode.toLowerCase() !== job.location.toLowerCase() && <small className="cellSub">{mode}</small>}</td>
-                          <td className="mono">{salary || <span className="mutedCell">—</span>}</td>
-                          <td>{job.deadline ? <DeadlineBadge iso={job.deadline} /> : <span className="mutedCell">—</span>}</td>
+                          <td className="mono cellNowrap">{salary || <span className="mutedCell">—</span>}</td>
+                          <td className="cellNowrap">{job.deadline ? <DeadlineBadge iso={job.deadline} /> : <span className="mutedCell">—</span>}</td>
                           <td>{app ? <StatusPillSelect status={app.status} label={`Status for ${job.title}`} onChange={(st) => void moveStatus(app, st)} /> : <span className="mutedCell">Not tracked</span>}</td>
                           <td><div className="rowActions">
                             {!app && <button type="button" className="btn quiet small" onClick={() => void markApplied(job)}>Mark applied</button>}
@@ -885,9 +883,7 @@ export default function Home() {
                   const mode = toDisplayWorkMode(job.work_mode) || inferWorkMode(job.location);
                   return (
                     <div className="listRow" key={job.id}>
-                      <span className="monogram" style={{ background: `hsl(${hashHue(job.company?.name || job.title)} 65% 90%)`, color: `hsl(${hashHue(job.company?.name || job.title)} 55% 32%)` }} aria-hidden="true">
-                        {companyInitials(job.company?.name || job.title)}
-                      </span>
+                      <CompanyMonogram name={job.company?.name || job.title} />
                       <div className="listMain">
                         <b>{job.title}</b>
                         <small className="rowCompany">{job.company?.name || "No company"}</small>
@@ -956,23 +952,27 @@ export default function Home() {
                   return (
                     <div className="companyCard" key={c.id}>
                       <div className="companyHead">
-                        <span className="monogram large" style={{ background: `hsl(${hashHue(c.name)} 65% 90%)`, color: `hsl(${hashHue(c.name)} 55% 32%)` }} aria-hidden="true">
-                          {companyInitials(c.name)}
-                        </span>
-                        {c.website && <a className="iconBtn small" href={c.website} target="_blank" rel="noreferrer" aria-label={`${c.name} website`}><Icon d={icons.globe} size={15} /></a>}
+                        <CompanyMonogram name={c.name} />
+                        <div className="listMain">
+                          <b>{c.name}</b>
+                          {c.location && <small>{c.location}</small>}
+                        </div>
+                        <span className="companyRoles mono">{applications.filter((a) => !["rejected","accepted"].includes(a.status) && companyJobs.some((j) => j.id === a.job_id)).length} active</span>
+                        <span className="companyChevron" aria-hidden="true">›</span>
+                        <OverflowMenu label={`More actions for ${c.name}`} items={[
+                          { label: "Add job", icon: icons.plus, onClick: () => openDrawer({ ...EMPTY_JOB_FORM, companyName: c.name, companyWebsite: c.website || "", location: c.location || "" }, null) },
+                          { label: "Edit company", icon: icons.edit, onClick: () => setCompanyDrawer({ id: c.id, name: c.name, website: c.website || "", location: c.location || "" }) },
+                          ...(c.website ? [{ label: "Open website", icon: icons.globe, href: c.website }] : []),
+                          { label: "Delete", icon: icons.trash, danger: true, onClick: () => askDeleteCompany(c) },
+                        ]} />
                       </div>
-                      <b>{c.name}</b>
-                      {c.location && <small>{c.location}</small>}
-                      <div className="chipRow">
-                        <span className="chip"><span className="mono">{applications.filter((a) => !["rejected","accepted"].includes(a.status) && companyJobs.some((j) => j.id === a.job_id)).length}</span>&nbsp;active · <span className="mono">{companyJobs.length}</span>&nbsp;total</span>
-                        {stageCounts.map(({ st, n }) => <span className={`pill st-${st}`} key={st}><span className="dot" aria-hidden="true" /><span className="mono">{n}</span>&nbsp;{STAGE_LABEL[st]}</span>)}
-                      </div>
-                      <div className="rowActions">
-                        <button type="button" className="btn quiet small" onClick={() => openDrawer({ ...EMPTY_JOB_FORM, companyName: c.name, companyWebsite: c.website || "", location: c.location || "" }, null)}>
-                          <Icon d={icons.plus} size={13} />Add job
-                        </button>
-                        <button type="button" className="btn quiet small" onClick={() => setCompanyDrawer({ id: c.id, name: c.name, website: c.website || "", location: c.location || "" })}>Edit</button>
-                        <OverflowMenu label={`More actions for ${c.name}`} items={[{ label: "Delete", icon: icons.trash, danger: true, onClick: () => askDeleteCompany(c) }]} />
+                      <p className="companyMetrics">
+                        <span className="mono">{companyJobs.length}</span> role{companyJobs.length === 1 ? "" : "s"}
+                        {stageCounts.map(({ st, n }) => <span key={st}> · <span className="mono">{n}</span> {STAGE_LABEL[st].toLowerCase()}</span>)}
+                      </p>
+                      <div className="companyFoot">
+                        <small>{(() => { const dates = applications.filter((a) => a.applied_at && companyJobs.some((j) => j.id === a.job_id)).map((a) => a.applied_at!).sort(); return dates.length ? `Last applied ${fmtDate(dates[dates.length - 1])}` : "No applications yet"; })()}</small>
+                        <button type="button" className="resetLink" onClick={() => { setFilters({ ...EMPTY_FILTERS, companies: [c.name] }); goView("jobs"); }}>View jobs →</button>
                       </div>
                     </div>
                   );
@@ -1005,8 +1005,8 @@ export default function Home() {
               {(appQ || appStatus || showArchived) && <button type="button" className="resetLink" onClick={() => { setAppQ(""); setAppStatus(""); setShowArchived(false); }}>Reset filters</button>}
             </section>
             <div className="tableWrap desktopTable">
-              <table className="dataTable">
-                <colgroup><col style={{ width: "28%" }} /><col style={{ width: "12%" }} /><col style={{ width: "12%" }} /><col style={{ width: "20%" }} /><col style={{ width: "12%" }} /><col style={{ width: "16%" }} /></colgroup>
+              <table className="dataTable appsTable">
+                <colgroup><col className="colRoleFlex" /><col className="colDatePx" /><col className="colDeadlinePx" /><col className="colNextFlex" /><col className="colStatusPx" /><col className="colActionsPx" /></colgroup>
                 <thead><tr><th>Role &amp; Company</th><th>Applied Date</th><th>Deadline</th><th>Next Step</th><th>Status</th><th aria-label="Actions" /></tr></thead>
                 <tbody>
                   {filteredApplications.length === 0
@@ -1015,12 +1015,12 @@ export default function Home() {
                     : filteredApplications.map((app) => (
                       <tr key={app.id}>
                         <td><div className="roleCell">
-                          <span className="monogram" style={{ background: `hsl(${hashHue(app.job?.company?.name || app.job?.title || "Job")} 65% 90%)`, color: `hsl(${hashHue(app.job?.company?.name || app.job?.title || "Job")} 55% 32%)` }} aria-hidden="true">{companyInitials(app.job?.company?.name || app.job?.title || "Job")}</span>
+                          <CompanyMonogram name={app.job?.company?.name || app.job?.title || "Job"} />
                           <div className="listMain"><b title={app.job?.title}>{app.job?.title || `Job #${app.job_id}`}</b><small>{app.job?.company?.name || "No company"}{app.archived_at ? " · Archived" : ""}</small></div>
                         </div></td>
-                        <td className="mono">{app.applied_at ? fmtDate(app.applied_at) : <span className="mutedCell">—</span>}</td>
-                        <td>{app.job?.deadline ? <DeadlineBadge iso={app.job.deadline} /> : <span className="mutedCell">—</span>}</td>
-                        <td>{app.next_step ? <span className="truncate" title={app.next_step}>{app.next_step}</span> : <span className="mutedCell">—</span>}</td>
+                        <td className="mono cellNowrap">{app.applied_at ? fmtDate(app.applied_at) : <span className="mutedCell">—</span>}</td>
+                        <td className="cellNowrap">{app.job?.deadline ? <DeadlineBadge iso={app.job.deadline} /> : <span className="mutedCell">—</span>}</td>
+                        <td className="nextCell">{app.next_step ? <span className="nextTruncate" title={app.next_step}>{app.next_step}</span> : <span className="mutedCell">—</span>}</td>
                         <td><StatusPillSelect status={app.status} label={`Status for ${app.job?.title || "job"}`} onChange={(st) => void moveStatus(app, st)} /></td>
                         <td><div className="rowActions">
                           {app.job && <button type="button" className="btn quiet small" onClick={() => openDrawer(formForJob(app.job!), app.job!.id)}>Edit</button>}
@@ -1044,21 +1044,15 @@ export default function Home() {
                       ? <button type="button" className="btn quiet" onClick={() => { setAppQ(""); setAppStatus(""); }}>Reset filters</button>
                       : <button type="button" className="btn primary" onClick={() => openDrawer(EMPTY_JOB_FORM, null)}>Add job</button>} />
                 : filteredApplications.map((app) => {
-                  const salary = app.job ? fmtSalary(app.job.salary_min, app.job.salary_max, app.job.currency || undefined) : null;
                   return (
                   <article className="listRow appRow" key={app.id}>
                     <div className="appRowHead">
+                      <CompanyMonogram name={app.job?.company?.name || app.job?.title || "Job"} />
                       <div className="listMain">
                         <b>{app.job?.title || `Job #${app.job_id}`}</b>
-                        <small className="rowCompany">{app.job?.company?.name || "No company"}{app.archived_at ? " · Archived" : ""}</small>
+                        <small className="rowCompany"><span className="rowCompanyName">{app.job?.company?.name || "No company"}</span>{app.applied_at && <span className="rowDate mono">· {fmtDateShort(app.applied_at)}</span>}{app.archived_at && <span className="rowDate">· Archived</span>}</small>
                       </div>
                       <StatusPillSelect status={app.status} label={`Status for ${app.job?.title || "job"}`} onChange={(s) => void moveStatus(app, s)} />
-                    </div>
-                    <div className="metaRow">
-                      {app.applied_at && <span className="mono">Applied {fmtDate(app.applied_at)}</span>}
-                      {app.job?.deadline && <DeadlineBadge iso={app.job.deadline} />}
-                      {salary && <span className="cardSalary mono">{salary}</span>}
-                      {app.job?.location && <span className="metaLoc"><Icon d={icons.pin} size={11} />{app.job.location}</span>}
                     </div>
                     {app.next_step && <p className="nextCallout" title={app.next_step}><span>Next</span><span className="nextText">{app.next_step}</span></p>}
                     <div className="rowActions">

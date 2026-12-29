@@ -88,11 +88,15 @@ export default function AddJobDrawer({ initial, editing, companies, saving, onCl
     } catch { setErrors((e) => ({ ...e, paste: "That does not look like a valid URL." })); return; }
     set(patch); setPasteUrl("");
   }
-  function addTag() {
-    const t = tagInput.trim().replace(/,$/, "");
-    if (t && !form.tags.some((x) => x.toLowerCase() === t.toLowerCase())) set({ tags: [...form.tags, t] });
-    setTagInput("");
+  function addTags(values: string[]) {
+    const next = [...form.tags];
+    for (const raw of values) {
+      const t = raw.trim().replace(/,$/, "");
+      if (t && !next.some((x) => x.toLowerCase() === t.toLowerCase())) next.push(t);
+    }
+    if (next.length !== form.tags.length) set({ tags: next });
   }
+  function addTag() { addTags([tagInput]); setTagInput(""); }
   const tagKey = (e: KeyboardEvent<HTMLInputElement>) => {
     if (e.key === "Enter" || e.key === ",") { e.preventDefault(); addTag(); }
     if (e.key === "Backspace" && !tagInput && form.tags.length) set({ tags: form.tags.slice(0, -1) });
@@ -124,32 +128,44 @@ export default function AddJobDrawer({ initial, editing, companies, saving, onCl
               <div className="pasteBar">
                 <label htmlFor="pasteUrl">Quick paste URL</label>
                 <div className="pasteRow">
-                  <input id="pasteUrl" placeholder="Paste a job posting link to prefill company + source"
-                    value={pasteUrl} onChange={(e) => setPasteUrl(e.target.value)}
-                    onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); applyPaste(); } }} />
+                  <span className="inputWrap">
+                    <span className="inputIcon" aria-hidden="true"><Icon d={icons.external} size={15} /></span>
+                    <input id="pasteUrl" placeholder="Paste a job posting link to prefill company + source"
+                      value={pasteUrl} onChange={(e) => setPasteUrl(e.target.value)} aria-describedby="pasteHint"
+                      onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); applyPaste(); } }} />
+                    {pasteUrl && <button type="button" className="inputClear" aria-label="Clear pasted link" onClick={() => setPasteUrl("")}><Icon d={icons.x} size={13} /></button>}
+                  </span>
                   <button type="button" className="btn quiet" onClick={applyPaste}>Use link</button>
                 </div>
+                <span className="fieldHint" id="pasteHint">Prefills company, website and source from the link. Nothing is fetched.</span>
                 {err("paste")}
               </div>
             )}
 
             <div className="formGrid">
-              <label className="span2">Role title *
+              <h3 className="formSection span2">Role</h3>
+              <label className="span2"><span className="labelRow">Role title <span className="req" aria-hidden="true">*</span></span>
                 <input autoFocus data-autofocus value={form.title} aria-invalid={!!errors.title} placeholder="e.g. JavaScript/TypeScript Developer"
                   onChange={(e) => set({ title: e.target.value })} />{err("title")}
               </label>
-              <label>Company *
+              <label><span className="labelRow">Company <span className="req" aria-hidden="true">*</span></span>
                 <input value={form.companyName} aria-invalid={!!errors.companyName} placeholder="Company name" list="company-list"
-                  onChange={(e) => set({ companyName: e.target.value })} />
+                  aria-describedby="companyHint" onChange={(e) => set({ companyName: e.target.value })} />
                 <datalist id="company-list">{companies.map((c) => <option key={c.id} value={c.name} />)}</datalist>
-                {err("companyName")}
+                {errors.companyName ? err("companyName") : <span className="fieldHint" id="companyHint">Start typing to reuse a saved company.</span>}
               </label>
-              <label>Company website
-                <input value={form.companyWebsite} aria-invalid={!!errors.companyWebsite} placeholder="https://company.com"
-                  onChange={(e) => set({ companyWebsite: e.target.value })} />{err("companyWebsite")}
+              <label><span className="labelRow">Company website <span className="opt">Optional</span></span>
+                <span className="inputWrap">
+                  <span className="inputIcon" aria-hidden="true"><Icon d={icons.globe} size={15} /></span>
+                  <input value={form.companyWebsite} aria-invalid={!!errors.companyWebsite} placeholder="https://company.com" inputMode="url"
+                    onChange={(e) => set({ companyWebsite: e.target.value })} />
+                </span>{err("companyWebsite")}
               </label>
               <label>Location
-                <input value={form.location} placeholder="Mirpur DOHS, Dhaka" onChange={(e) => set({ location: e.target.value })} />
+                <span className="inputWrap">
+                  <span className="inputIcon" aria-hidden="true"><Icon d={icons.pin} size={15} /></span>
+                  <input value={form.location} placeholder="Mirpur DOHS, Dhaka" onChange={(e) => set({ location: e.target.value })} />
+                </span>
               </label>
               <label>Industry
                 <input value={form.industry} placeholder="Not specified" list="industry-list" maxLength={120}
@@ -170,6 +186,7 @@ export default function AddJobDrawer({ initial, editing, companies, saving, onCl
                   ))}
                 </div>
               </div>
+              <h3 className="formSection span2">Pipeline</h3>
               <div className="field span2">
                 <span className="fieldLabel">Pipeline stage</span>
                 <div className="stagePills" role="group" aria-label="Pipeline stage">
@@ -190,14 +207,21 @@ export default function AddJobDrawer({ initial, editing, companies, saving, onCl
                 <input type="date" className="mono" value={form.deadline} aria-invalid={!!errors.deadline} onChange={(e) => set({ deadline: e.target.value })} />
                 {dateChips("deadline")}{err("deadline")}
               </label>
+              <h3 className="formSection span2">Compensation</h3>
               <label>Salary min
-                <input type="number" min="0" inputMode="numeric" className="mono" value={form.salaryMin} aria-invalid={!!errors.salaryMin}
-                  onChange={(e) => set({ salaryMin: e.target.value })} />{err("salaryMin")}
+                <span className="inputWrap">
+                  <input type="number" min="0" inputMode="numeric" className="mono hasSuffix" value={form.salaryMin} aria-invalid={!!errors.salaryMin}
+                    placeholder="15,000" onChange={(e) => set({ salaryMin: e.target.value })} />
+                  <span className="inputSuffix" aria-hidden="true">{form.currency}</span>
+                </span>{err("salaryMin")}
               </label>
               <div className="salaryMaxRow">
                 <label>Salary max
-                  <input type="number" min="0" inputMode="numeric" className="mono" value={form.salaryMax} aria-invalid={!!errors.salaryMax}
-                    onChange={(e) => set({ salaryMax: e.target.value })} />{err("salaryMax")}
+                  <span className="inputWrap">
+                    <input type="number" min="0" inputMode="numeric" className="mono hasSuffix" value={form.salaryMax} aria-invalid={!!errors.salaryMax}
+                      placeholder="30,000" onChange={(e) => set({ salaryMax: e.target.value })} />
+                    <span className="inputSuffix" aria-hidden="true">{form.currency}</span>
+                  </span>{err("salaryMax")}
                 </label>
                 <label>Currency
                   <select value={form.currency} onChange={(e) => set({ currency: e.target.value })} aria-label="Currency">
@@ -205,6 +229,7 @@ export default function AddJobDrawer({ initial, editing, companies, saving, onCl
                   </select>
                 </label>
               </div>
+              <h3 className="formSection span2">Tracking</h3>
               <div className="field span2">
                 <span className="fieldLabel">Tech stack / tags</span>
                 <div className="tagInput">
@@ -213,9 +238,15 @@ export default function AddJobDrawer({ initial, editing, companies, saving, onCl
                       <button type="button" aria-label={`Remove ${t}`} onClick={() => set({ tags: form.tags.filter((x) => x !== t) })}><Icon d={icons.x} size={11} /></button>
                     </span>
                   ))}
-                  <input value={tagInput} placeholder="Type and press Enter" aria-label="Add tag"
-                    onChange={(e) => setTagInput(e.target.value)} onKeyDown={tagKey} onBlur={addTag} />
+                  <input value={tagInput} placeholder={form.tags.length ? "Add more…" : "Type and press Enter"} aria-label="Add tag"
+                    aria-describedby="tagHint"
+                    onChange={(e) => setTagInput(e.target.value)} onKeyDown={tagKey} onBlur={addTag}
+                    onPaste={(e) => {
+                      const text = e.clipboardData.getData("text");
+                      if (/[,\n]/.test(text)) { e.preventDefault(); addTags(text.split(/[,\n]/)); setTagInput(""); }
+                    }} />
                 </div>
+                <span className="fieldHint" id="tagHint">Enter or comma adds a tag. Paste a comma list to add many at once.</span>
               </div>
               <label>Next action
                 <input value={form.nextStep} placeholder="e.g. Wait for reply / interview call" onChange={(e) => set({ nextStep: e.target.value })} />
@@ -223,13 +254,18 @@ export default function AddJobDrawer({ initial, editing, companies, saving, onCl
               <label>Follow-up date
                 <input type="date" className="mono" value={form.reminder} onChange={(e) => set({ reminder: e.target.value })} />
               </label>
-              <label className="span2">Job posting URL
-                <input value={form.sourceUrl} aria-invalid={!!errors.sourceUrl} placeholder="https://example.com/jobs/role"
-                  onChange={(e) => set({ sourceUrl: e.target.value })} />{err("sourceUrl")}
+              <label className="span2"><span className="labelRow">Job posting URL <span className="opt">Optional</span></span>
+                <span className="inputWrap">
+                  <span className="inputIcon" aria-hidden="true"><Icon d={icons.external} size={15} /></span>
+                  <input value={form.sourceUrl} aria-invalid={!!errors.sourceUrl} placeholder="https://example.com/jobs/role" inputMode="url"
+                    onChange={(e) => set({ sourceUrl: e.target.value })} />
+                  {form.sourceUrl && <button type="button" className="inputClear" aria-label="Clear job posting URL" onClick={() => set({ sourceUrl: "" })}><Icon d={icons.x} size={13} /></button>}
+                </span>{err("sourceUrl")}
               </label>
-              <label className="span2">Job description
+              <label className="span2"><span className="labelRow">Job description <span className="opt">Optional</span></span>
                 <textarea rows={4} value={form.notes} placeholder="Role requirements and posting details..."
                   onChange={(e) => set({ notes: e.target.value })} />
+                {form.notes.length > 0 && <span className="fieldHint fieldCount mono">{form.notes.length} characters</span>}
               </label>
             </div>
           </div>

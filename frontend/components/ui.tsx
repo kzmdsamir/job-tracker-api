@@ -1,8 +1,8 @@
 "use client";
-import { ReactNode, RefObject, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { CSSProperties, ReactNode, RefObject, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { STATUSES, Status } from "../lib/api";
-import { STAGE_LABEL, deadlineInfo } from "../lib/utils";
+import { STAGE_LABEL, companyInitials, deadlineInfo, hashHue } from "../lib/utils";
 
 export function Icon({ d, size = 16 }: { d: string; size?: number }) {
   return (
@@ -117,8 +117,23 @@ export function OverflowMenu({ label, items }: { label: string; items: OverflowI
   );
 }
 
+/* Company monogram tile. Only the deterministic hue is passed inline;
+   fill/border/text are theme-aware glass tokens in globals.css so the tile
+   stays quiet on dark surfaces instead of a solid bright pastel block. */
+export function CompanyMonogram({ name }: { name: string }) {
+  return (
+    <span
+      className="monogram"
+      style={{ "--mono-hue": hashHue(name || "?") } as CSSProperties}
+      aria-hidden="true"
+    >
+      {companyInitials(name)}
+    </span>
+  );
+}
+
 export function StatusPill({ status }: { status: Status }) {
-  return <span className={`pill st-${status}`}><span className="dot" aria-hidden="true" />{STAGE_LABEL[status]}</span>;
+  return <span className={`pill st-${status}`}><span className={`dot st-${status}`} aria-hidden="true" />{STAGE_LABEL[status]}</span>;
 }
 
 export function StatusPillSelect({ status, onChange, label }: { status: Status; onChange: (s: Status) => void; label: string }) {
@@ -127,7 +142,7 @@ export function StatusPillSelect({ status, onChange, label }: { status: Status; 
   return (
     <div className="statusSelect">
       <button ref={btnRef} type="button" className={`pill st-${status} pillBtn`} aria-haspopup="listbox" aria-expanded={open} aria-label={label} onClick={() => setOpen(!open)}>
-        <span className="dot" aria-hidden="true" />{STAGE_LABEL[status]}<Icon d={icons.chevD} size={12} />
+        <span className={`dot st-${status}`} aria-hidden="true" />{STAGE_LABEL[status]}<Icon d={icons.chevD} size={12} />
       </button>
       <PortalMenu anchorRef={btnRef} open={open} onClose={() => setOpen(false)} align="right" role="listbox" label={label}>
         {STATUSES.map((s) => (

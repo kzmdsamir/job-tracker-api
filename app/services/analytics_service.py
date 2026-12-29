@@ -156,9 +156,9 @@ def get_pipeline_analytics(
     db: Session, user: User, *, window_days: int | None = 30,
     stale_days: int = 14, now: datetime | None = None,
 ) -> dict[str, Any]:
-    """window_days: 30, 90, or None for all time."""
-    if window_days is not None and window_days not in (30, 90):
-        raise svc.ServiceError(422, "window_days must be 30, 90, or all")
+    """window_days: 7, 30, 90, or None for all time."""
+    if window_days is not None and window_days not in (7, 30, 90):
+        raise svc.ServiceError(422, "window_days must be 7, 30, 90, or all")
     bounded_stale = max(1, min(int(stale_days), 365))
     today = svc.today_for_user(user, now)
     applications, events_by_app = _load(db, user)
@@ -167,9 +167,15 @@ def get_pipeline_analytics(
     if window_days is None:
         cohort = active
         window_start = None
+        archived_in_window_count = archived_count
     else:
         window_start = today - timedelta(days=window_days - 1)
         cohort = [a for a in active if _cohort_date(a, user) >= window_start]
+        archived_in_window_count = sum(
+            1 for a in applications
+            if a.archived_at is not None
+            and _cohort_date(a, user) >= window_start
+        )
 
     by_stage = {stage: 0 for stage in APPLICATION_STATUSES}
     for application in cohort:
@@ -188,6 +194,40 @@ def get_pipeline_analytics(
     applied_cohort = [a for a in cohort if reached_at_least(a, "applied")]
     screening_cohort = [a for a in cohort if reached_at_least(a, "screening")]
     interview_cohort = [a for a in cohort if reached_at_least(a, "interview")]
+
+    # Conversion bars are "reached this stage" counts, unlike by_stage,
+    # which is the current stage snapshot. Keeping both explicit prevents
+    # a rejected application from disappearing from the Applied bar while
+    # still counting in the applied denominator and response numerator.
+    reached_stage_counts = {
+        stage: sum(1 for a in cohort if reached_at_least(a, stage))
+        for stage in ("applied", "screening", "interview", "offer", "accepted")
+    }
+    reached_stage_counts["rejected"] = sum(
+        1 for a in cohort if "rejected" in reached[a.id]
+    )
+
+    # Mutually exclusive response categories. Their sum is exactly the
+    # overall response numerator: progression wins first, then rejection
+    # without screening, then an explicit employer reply with no stage
+    # progression/outcome recorded.
+    response_breakdown = {
+        "progressed_to_screening_or_later": 0,
+        "rejected_without_screening": 0,
+        "employer_reply_without_stage_change": 0,
+    }
+    for application in applied_cohort:
+        if reached_at_least(application, "screening"):
+            response_breakdown["progressed_to_screening_or_later"] += 1
+        elif "rejected" in reached[application.id]:
+            response_breakdown["rejected_without_screening"] += 1
+        elif any(
+            event.event_type in EMPLOYER_RESPONSE_EVENT_TYPES
+            for event in events_by_app.get(application.id, [])
+        ):
+            response_breakdown["employer_reply_without_stage_change"] += 1
+    response_breakdown["total"] = sum(response_breakdown.values())
+
     conversions = {
         "applied_to_screening": _ratio(
             sum(1 for a in applied_cohort if reached_at_least(a, "screening")),
@@ -202,10 +242,7 @@ def get_pipeline_analytics(
             len(interview_cohort),
         ),
         "overall_response_rate": _ratio(
-            sum(
-                1 for a in applied_cohort
-                if _responded(a, events_by_app.get(a.id, []))
-            ),
+            response_breakdown["total"],
             len(applied_cohort),
         ),
     }
@@ -298,11 +335,20 @@ def get_pipeline_analytics(
         "cohort_size": len(cohort),
         "applied_cohort_size": len(applied_cohort),
         "archived_count": archived_count,
+        "archived_in_window_count": archived_in_window_count,
         "by_stage": by_stage,
+        "current_stage_counts": by_stage,
+        "reached_stage_counts": reached_stage_counts,
+        "response_breakdown": response_breakdown,
         "funnel": [
             {"stage": stage, "count": by_stage[stage]}
             for stage in ("saved", "applied", "screening", "interview",
                           "offer", "accepted", "rejected")
+        ],
+        "reached_funnel": [
+            {"stage": stage, "count": reached_stage_counts[stage]}
+            for stage in ("applied", "screening", "interview", "offer",
+                          "accepted")
         ],
         "conversions": conversions,
         "overall_response_rate": conversions["overall_response_rate"],
@@ -328,7 +374,14 @@ def get_pipeline_analytics(
             "Computed only from persisted applications, jobs, and "
             "application_events. Cohort date is applied_at, else created "
             "date in the user timezone. Archived rows are excluded from "
-            "active metrics. Rates show exact numerator/denominator; "
+            "active metrics; archived_in_window_count uses the same cohort "
+            "date and window. by_stage/current_stage_counts are the current "
+            "stage snapshot, while reached_stage_counts/reached_funnel count "
+            "applications that ever reached each stage. Overall response "
+            "counts progression to Screening or later, rejection without "
+            "Screening, or an explicit employer reply without a stage "
+            "change; response_breakdown sums exactly to its numerator. "
+            "Rates show exact numerator/denominator; "
             "insufficient_data means the denominator is zero. Median "
             "first response uses explicit employer-response events only; "
             "median stage change is reported separately. Stale days use "

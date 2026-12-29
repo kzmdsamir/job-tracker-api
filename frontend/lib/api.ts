@@ -60,8 +60,18 @@ export interface StaleApplication { application_id:number; job_id:number; title:
 export interface AnalyticsOverview {
   today:string; timezone:string; window_days:number|string; stale_days:number;
   cohort_size:number; applied_cohort_size:number; archived_count:number;
+  archived_in_window_count?:number;
   by_stage:Record<string,number>;
+  current_stage_counts?:Record<string,number>;
+  reached_stage_counts?:Record<string,number>;
+  response_breakdown?:{
+    progressed_to_screening_or_later:number;
+    rejected_without_screening:number;
+    employer_reply_without_stage_change:number;
+    total:number;
+  };
   funnel:{stage:string;count:number}[];
+  reached_funnel?:{stage:string;count:number}[];
   conversions:Record<string,Ratio>;
   overall_response_rate:Ratio;
   stale_applications:StaleApplication[]; stale_total:number;
