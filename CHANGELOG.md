@@ -1,5 +1,22 @@
 # Changelog
 
+## [0.13.3](https://github.com/kzmdsamir/job-tracker-api/compare/v0.13.2...v0.13.3) (2026-12-30)
+
+
+### Features
+
+* **ui-ux:** V4 faceted filters, card hierarchy, settings disclosure, issue [#20](https://github.com/kzmdsamir/job-tracker-api/issues/20) ([69d514a](https://github.com/kzmdsamir/job-tracker-api/commit/69d514a))
+* **api:** add nullable industry and job_function to jobs, issue [#20](https://github.com/kzmdsamir/job-tracker-api/issues/20) ([c1bea22](https://github.com/kzmdsamir/job-tracker-api/commit/c1bea22))
+* **pipeline:** card salary row, grouped toolbar, progressive loading, issue [#24](https://github.com/kzmdsamir/job-tracker-api/issues/24) ([20bfdc1](https://github.com/kzmdsamir/job-tracker-api/commit/20bfdc1))
+
+
+### Bug Fixes
+
+* **ui-ux:** unified Filter popover, icon toggle, elevated card surface, issue [#26](https://github.com/kzmdsamir/job-tracker-api/issues/26) ([1c3ba6c](https://github.com/kzmdsamir/job-tracker-api/commit/1c3ba6c))
+* **ui-ux:** pin Filter, Board/List and Add job to toolbar far right, issue [#26](https://github.com/kzmdsamir/job-tracker-api/issues/26) ([22626a1](https://github.com/kzmdsamir/job-tracker-api/commit/22626a1))
+* **ui-ux:** search field stretches full width to Filter, issue [#26](https://github.com/kzmdsamir/job-tracker-api/issues/26) ([a8e426d](https://github.com/kzmdsamir/job-tracker-api/commit/a8e426d))
+* **ui-ux:** robust date parsing, snug single-line titles, dedicated tags row, issue [#26](https://github.com/kzmdsamir/job-tracker-api/issues/26) ([d06d81c](https://github.com/kzmdsamir/job-tracker-api/commit/d06d81c))
+
 ## [0.13.2](https://github.com/kzmdsamir/job-tracker-api/compare/v0.13.1...v0.13.2) (2026-12-26)
 
 
