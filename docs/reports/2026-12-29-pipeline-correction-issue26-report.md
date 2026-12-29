@@ -65,6 +65,31 @@ the Filter button at every desktop/tablet width, with Filter + Board/List
 actions on their own row). `npx tsc --noEmit`, `npm test`, `npm run
 build` pass.
 
+## Follow-up: Invalid Date, title gap, tags row
+
+Review of the mocked screenshot found three card defects:
+
+- **Invalid Date footers:** `fmtDate`/`fmtDateShort` appended `T00:00:00` to
+  the value, which breaks on full ISO timestamps (the mock seed shape).
+  Production API fields are date-only (`Date` columns), so live data was
+  unaffected, but the parser is now robust either way: `parseDateOnly`
+  accepts date-only and full ISO values, rejects impossible dates
+  (2026-02-31), and unparseable dates are omitted instead of rendering
+  "Invalid Date". `relDays`/`deadlineInfo` guard the same way. Covered by
+  new `frontend/tests/utils.test.mjs` in `npm test`.
+- **Title gap:** desktop `.cardTitles h3` had `min-height:2.6em`, so a
+  single-line title (Backend Developer) left a full empty line above the
+  company name. Removed; measured title height 39px → 20px, gap to
+  company 2px.
+- **Ragged tags:** tags shared the location/work-mode flex row, so the
+  first tag wrapped onto that line and the rest below. Tags now render in
+  a dedicated `.cardTags` row under `.cardMeta` (still capped 2 + "+N").
+
+Verified with the mocked Playwright run using full-ISO `applied_at`
+values: footers read "Saved/Applied 26 Dec", no "Invalid Date" in the
+page, tags sit below the meta row on every card. `npx tsc --noEmit`,
+`npm test`, `npm run build` pass.
+
 ## Limitations
 
 - Screenshots use mocked sample data, not production data.

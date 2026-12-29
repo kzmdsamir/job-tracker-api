@@ -700,7 +700,9 @@ button.staleRow:hover{background:var(--surface-2)}
 /* Desktop pipeline card hierarchy (>=768px only; mobile card untouched) */
 @media (min-width:768px){
   .jobCard{min-height:198px;padding:14px;gap:9px}
-  .cardTitles h3{line-height:1.3;min-height:2.6em}
+  /* No fixed 2-line min-height: single-line titles sit snugly above the
+     company name instead of leaving an awkward gap (issue #26 follow-up). */
+  .cardTitles h3{line-height:1.3}
   .cardMenu{flex:none;margin-left:auto}
   .cardMeta{gap:5px;align-content:flex-start;min-width:0}
   .cardMeta .chip{min-height:22px;padding:2px 7px;font-size:11px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -1013,4 +1015,14 @@ html[data-theme="dark"] .cardSalaryRow .cardSalary{color:#A5B4FC}
 @media (prefers-reduced-motion:reduce){
   .filterPopover{animation:none}
   .jobCard{transition:none}
+}
+
+/* Issue #26 follow-up: tags get a dedicated row under location/work-mode,
+   so cards align instead of ragged-wrapping tags onto the meta line. */
+.cardMetaBlock{display:flex;flex-direction:column;gap:5px;min-width:0}
+.cardTags{display:flex;flex-wrap:wrap;align-items:center;gap:5px;min-width:0}
+.cardTags .chip{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.cardTags .chipMore{flex:none}
+@media (min-width:768px){
+  .cardTags .chip{min-height:22px;padding:2px 7px;font-size:11px}
 }

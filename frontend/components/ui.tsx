@@ -213,6 +213,7 @@ export function ConfirmDialog({ title, body, confirmLabel, onCancel, onConfirm }
 
 export function DeadlineBadge({ iso }: { iso: string }) {
   const info = deadlineInfo(iso);
+  if (!info) return null;
   return <span className={`deadlineBadge ${info.tone}`}><Icon d={icons.clock} size={11} />{info.label}</span>;
 }
 
