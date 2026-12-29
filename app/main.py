@@ -70,7 +70,8 @@ async def strict_origin_guard(request: Request, call_next):
     """Reject disallowed browser Origins on MCP/auth routes.
 
     Non-browser MCP hosts send no Origin and are unaffected. Exact
-    configured origins only; no wildcard on credentialed routes.
+    configured origins plus this project's scoped Vercel preview pattern;
+    no wildcard on credentialed routes.
     """
     origin = request.headers.get("origin")
     path = request.url.path
@@ -79,10 +80,10 @@ async def strict_origin_guard(request: Request, call_next):
         or path.startswith("/oauth/") or path.startswith("/auth/")
         or path.startswith("/.well-known/")
     )
-    if guarded and origin and origin.rstrip("/") not in config.allowed_origins():
+    if guarded and origin and not config.is_allowed_origin(origin):
         return JSONResponse(
             {"error": "origin_not_allowed",
-             "error_description": "Origin is not in the exact allowlist"},
+             "error_description": "Origin is not in the allowlist"},
             status_code=403,
         )
     return await call_next(request)
@@ -92,6 +93,7 @@ app.add_middleware(AuthRateLimitMiddleware)
 app.add_middleware(
     CORSMiddleware,
     allow_origins=config.allowed_origins(),
+    allow_origin_regex=config.allowed_origin_regex(),
     allow_credentials=False,
     allow_methods=["GET", "POST", "PATCH", "DELETE", "OPTIONS"],
     allow_headers=[

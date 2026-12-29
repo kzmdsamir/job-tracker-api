@@ -56,3 +56,30 @@ def test_cors_rejects_unlisted_vercel_origin():
         },
     )
     assert response.status_code == 400
+
+PREVIEW_ORIGIN = "https://job-tracker-api-git-ui-ux-kazisamirs-projects.vercel.app"
+
+
+def test_cors_allows_own_vercel_preview_origin():
+    response = client.options(
+        "/auth/login",
+        headers={
+            "Origin": PREVIEW_ORIGIN,
+            "Access-Control-Request-Method": "POST",
+            "Access-Control-Request-Headers": "content-type",
+        },
+    )
+    assert response.status_code == 200
+    assert response.headers["access-control-allow-origin"] == PREVIEW_ORIGIN
+
+
+def test_origin_guard_allows_own_preview_but_rejects_unrelated():
+    # Guard passes for preview origin (any non-403: validation/DB answers).
+    allowed = client.post("/auth/login", json={}, headers={"Origin": PREVIEW_ORIGIN})
+    assert allowed.status_code != 403
+    rejected = client.post(
+        "/auth/login",
+        json={},
+        headers={"Origin": "https://job-tracker-api-evil.vercel.app"},
+    )
+    assert rejected.status_code == 403
