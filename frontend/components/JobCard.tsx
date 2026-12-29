@@ -67,7 +67,6 @@ export default function JobCard({ app, actions, dragging, onDragStart, onDragEnd
           long title and the salary can never collide or squeeze each other. */}
       {salary && (
         <div className="cardSalaryRow">
-          <span className="cardSalaryLabel">Salary</span>
           <span className="cardSalary mono" title={`Salary ${salary}`}>{salary}</span>
         </div>
       )}

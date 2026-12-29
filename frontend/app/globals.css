@@ -12,6 +12,7 @@
   --saved:#64748B; --applied:#2563EB; --screening:#7C3AED; --interview:#D97706;
   --offer:#059669; --rejected:#E11D48; --accepted:#059669;
   --r-col:12px; --r-card:10px; --r-ctl:8px;
+  --column-bg:#F1F1F4; --card-bg:#FFFFFF; --card-border:#DDDDE3;
 }
 html[data-theme="dark"]{
   color-scheme:dark;
@@ -23,6 +24,7 @@ html[data-theme="dark"]{
   --shadow-card:0 1px 2px rgba(0,0,0,.4),0 4px 16px -8px rgba(0,0,0,.6);
   --shadow-float:0 4px 8px -2px rgba(0,0,0,.5),0 16px 40px -12px rgba(0,0,0,.8);
   --frost:rgba(9,9,11,.82);
+  --column-bg:#101013; --card-bg:#1D1D22; --card-border:#303038;
 }
 *{box-sizing:border-box}
 html{scroll-behavior:smooth}
@@ -953,4 +955,58 @@ button.staleRow:hover{background:var(--surface-2)}
   .jobCard:hover{transform:none}
   .kanban.isRefreshing{transition:none}
   .filterSheet{animation:none}
+}
+
+/* Issue #26: unified Filter, icon toggle, elevated card surface */
+/* One 36px toolbar row: search grows, controls stay compact and grouped. */
+.facetToolbar{flex-wrap:nowrap}
+.facetToolbar .searchBox{flex:1 1 180px;max-width:460px;min-width:0}
+.facetToolbar .searchBox input{min-height:36px;height:36px}
+.filterWrap{position:relative;flex:none}
+.filterBtn{min-height:36px;height:36px;padding:0 12px;font-size:13px;gap:6px}
+.filterBtn.active{border-color:var(--accent);color:var(--accent);background:var(--accent-soft)}
+.filterPopover{position:absolute;top:calc(100% + 8px);right:0;z-index:80;
+  width:min(680px,calc(100vw - 32px));background:var(--surface);border:1px solid var(--border);
+  border-radius:14px;box-shadow:var(--shadow-float);padding:16px;animation:pop .15s ease}
+.filterGrid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px 20px}
+.filterSection{min-width:0}
+.filterSection h3{display:flex;align-items:center;gap:7px;font-size:12px;text-transform:uppercase;
+  letter-spacing:.05em;color:var(--muted);margin-bottom:6px}
+.filterSection .facetOptions{max-height:190px}
+.filterSection .moreControls{gap:8px}
+.filterPopoverFoot{display:flex;align-items:center;gap:14px;margin-top:14px;padding-top:12px;
+  border-top:1px solid var(--border)}
+.filterPopoverFoot .showingCount{margin-left:auto}
+.toolbarCluster{margin-left:0}
+.toolbarCluster .iconToggle{height:36px;padding:2px;display:inline-flex;align-items:center}
+.toolbarCluster .iconToggle button{min-width:34px;min-height:30px;height:30px;padding:0 8px;border-radius:9999px}
+.toolbarAdd{min-height:36px;height:36px;padding:0 13px;font-size:13px;font-weight:600}
+.toolbarShowing{flex:none}
+@media (max-width:1100px){.toolbarShowing{display:none}}
+@media (max-width:767px){
+  .facetToolbar{flex-wrap:wrap}
+  .facetToolbar .searchBox{flex:1 1 100%;max-width:none}
+  .facetToolbar .searchBox input{min-height:44px;height:44px}
+  .filterBtn{min-height:44px;height:44px}
+  .filterPopover{display:none}
+  .toolbarCluster{margin-left:auto}
+  .toolbarCluster .iconToggle{height:44px}
+  .toolbarCluster .iconToggle button{min-width:44px;min-height:38px;height:38px}
+}
+
+/* Cards sit ON the column track: lighter surface step, crisp border. */
+.column{background:var(--column-bg)}
+.colHead{background:var(--column-bg)}
+.jobCard{background:var(--card-bg);border-color:var(--card-border)}
+.jobCard:hover{border-color:var(--accent);box-shadow:var(--shadow-float)}
+/* NEXT is a lightweight inline row, not a nested filled box. */
+.jobCard .nextStrip{background:transparent;border:0;border-top:1px solid var(--border);
+  border-radius:0;padding:8px 0 0;min-height:0}
+.jobCard .nextStrip:hover .nextText{color:var(--text)}
+.jobCard .nextStrip.empty{border-top:1px solid var(--border);padding:8px 0 0}
+.cardSalaryRow .cardSalary{color:var(--accent)}
+html[data-theme="dark"] .cardSalaryRow .cardSalary{color:#A5B4FC}
+@media (prefers-reduced-motion:reduce){
+  .filterPopover{animation:none}
+  .jobCard{transition:none}
 }
