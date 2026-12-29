@@ -84,65 +84,33 @@ export function PortalMenu({ anchorRef, open, onClose, align = "left", role, lab
       window.removeEventListener("scroll", dismiss, true);
     };
   }, [open, onClose, anchorRef]);
-  /* affectUI Dropdown Menu keyboard model: arrows glide the highlight,
-     Home/End jump, typing jumps to the next item starting with that letter. */
-  const onKeyDown = (e: React.KeyboardEvent) => {
-    const items = Array.from(menuRef.current?.querySelectorAll<HTMLElement>('[role="menuitem"],[role="option"]') || []);
-    if (!items.length) return;
-    const idx = items.indexOf(document.activeElement as HTMLElement);
-    const focus = (i: number) => { e.preventDefault(); items[(i + items.length) % items.length]?.focus(); };
-    if (e.key === "ArrowDown") focus(idx + 1);
-    else if (e.key === "ArrowUp") focus(idx - 1);
-    else if (e.key === "Home") focus(0);
-    else if (e.key === "End") focus(items.length - 1);
-    else if (e.key.length === 1 && !e.metaKey && !e.ctrlKey && !e.altKey) {
-      const k = e.key.toLowerCase();
-      const order = items.map((_, i) => items[(idx + 1 + i) % items.length]);
-      const hit = order.find((el) => (el.textContent || "").trim().toLowerCase().startsWith(k));
-      if (hit) { e.preventDefault(); hit.focus(); }
-    }
-  };
   if (!open) return null;
   return createPortal(
-    <div ref={menuRef} className="menu portalMenu" role={role} aria-label={label} onKeyDown={onKeyDown}
+    <div ref={menuRef} className="menu portalMenu" role={role} aria-label={label}
       style={pos ? { top: pos.top, left: pos.left } : { top: 0, left: 0, visibility: "hidden" }}>
       {children}
     </div>, document.body);
 }
 
-export interface OverflowItem {
-  label: string; icon: string; danger?: boolean; href?: string;
-  description?: string; dividerBefore?: boolean; onClick?: () => void;
-}
+export interface OverflowItem { label: string; icon: string; danger?: boolean; href?: string; onClick?: () => void }
 export function OverflowMenu({ label, items }: { label: string; items: OverflowItem[] }) {
   const [open, setOpen] = useState(false);
   const btnRef = useRef<HTMLButtonElement>(null);
-  const inner = (item: OverflowItem) => (
-    <>
-      <Icon d={item.icon} size={14} />
-      <span>{item.label}{item.description && <span className="menuItemDesc">{item.description}</span>}</span>
-    </>
-  );
   return (
     <div className="cardMenu">
       <button ref={btnRef} type="button" className="iconBtn small dotsBtn" aria-label={label} aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen(!open)}>
         <Icon d={icons.dots} />
       </button>
       <PortalMenu anchorRef={btnRef} open={open} onClose={() => setOpen(false)} align="right" role="menu" label={label}>
-        {items.map((item) => (
-          <span key={item.label} style={{ display: "contents" }}>
-            {item.dividerBefore && <span className="menuDivider" role="separator" />}
-            {item.href ? (
-              <a role="menuitem" className={`menuItem ${item.danger ? "dangerItem" : ""}`} href={item.href} target="_blank" rel="noreferrer" onClick={() => setOpen(false)}>
-                {inner(item)}
-              </a>
-            ) : (
-              <button type="button" role="menuitem" className={`menuItem ${item.danger ? "dangerItem" : ""}`}
-                onClick={() => { setOpen(false); item.onClick?.(); }}>
-                {inner(item)}
-              </button>
-            )}
-          </span>
+        {items.map((item) => item.href ? (
+          <a key={item.label} role="menuitem" className={`menuItem ${item.danger ? "dangerItem" : ""}`} href={item.href} target="_blank" rel="noreferrer" onClick={() => setOpen(false)}>
+            <Icon d={item.icon} size={14} />{item.label}
+          </a>
+        ) : (
+          <button key={item.label} type="button" role="menuitem" className={`menuItem ${item.danger ? "dangerItem" : ""}`}
+            onClick={() => { setOpen(false); item.onClick?.(); }}>
+            <Icon d={item.icon} size={14} />{item.label}
+          </button>
         ))}
       </PortalMenu>
     </div>

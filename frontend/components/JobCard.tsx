@@ -1,10 +1,9 @@
 "use client";
 import { useRef, useState } from "react";
 import type { Application, Status } from "../lib/api";
-import { deadlineInfo, extractTech, fmtDateShort, fmtSalary, inferWorkMode, relDays } from "../lib/utils";
+import { deadlineInfo, extractTech, fmtDateShort, fmtSalary, hashHue, companyInitials, inferWorkMode, relDays } from "../lib/utils";
 import { toDisplayWorkMode } from "../lib/extrasSync";
 import { Icon, PortalMenu, StatusPillSelect, icons } from "./ui";
-import { AuiAvatar, AuiBadge } from "./affect";
 
 export interface CardActions {
   onMove: (app: Application, s: Status) => void;
@@ -24,6 +23,7 @@ export default function JobCard({ app, actions, dragging, onDragStart, onDragEnd
   const menuBtnRef = useRef<HTMLButtonElement>(null);
   const job = app.job;
   const companyName = job?.company?.name || "No company";
+  const hue = hashHue(companyName);
   const workModeRaw = toDisplayWorkMode(job?.work_mode) || inferWorkMode(job?.location || null);
   // Dedupe: work style / location words never reappear as tag pills.
   const tech = extractTech(job?.title || "", job?.tags || []).filter((t) => {
@@ -45,7 +45,9 @@ export default function JobCard({ app, actions, dragging, onDragStart, onDragEnd
       onDragStart={(e) => { e.dataTransfer.setData("text/plain", String(app.id)); e.dataTransfer.effectAllowed = "move"; onDragStart?.(); }}
       onDragEnd={onDragEnd} aria-label={`${job?.title || "Job"} at ${companyName}`}>
       <div className="cardTop">
-        <AuiAvatar name={companyName} shape="square" size={36} />
+        <span className="monogram" style={{ background: `hsl(${hue} 65% 90%)`, color: `hsl(${hue} 55% 32%)` }} aria-hidden="true">
+          {companyInitials(companyName)}
+        </span>
         <div className="cardTitles">
           <h3>{job?.title || `Job #${app.job_id}`}</h3>
           <p>{companyName}</p>
@@ -59,7 +61,6 @@ export default function JobCard({ app, actions, dragging, onDragStart, onDragEnd
               {job?.source_url && <a role="menuitem" className="menuItem" href={job.source_url} target="_blank" rel="noreferrer" onClick={() => setMenu(false)}><Icon d={icons.external} size={14} />Open job link</a>}
               <button type="button" role="menuitem" className="menuItem" onClick={() => { setMenu(false); actions.onEdit(app); }}><Icon d={icons.edit} size={14} />Edit</button>
               <button type="button" role="menuitem" className="menuItem" onClick={() => { setMenu(false); actions.onDuplicate(app); }}><Icon d={icons.copy} size={14} />Duplicate</button>
-              <span className="menuDivider" role="separator" />
               <button type="button" role="menuitem" className="menuItem dangerItem" onClick={() => { setMenu(false); actions.onDelete(app); }}><Icon d={icons.trash} size={14} />Delete</button>
           </PortalMenu>
         </div>
@@ -87,8 +88,8 @@ export default function JobCard({ app, actions, dragging, onDragStart, onDragEnd
               onto the end of the location/work-mode line. */}
           {tech.length > 0 && (
             <div className="cardTags">
-              {tech.slice(0, 2).map((t) => <AuiBadge tone="purple" key={t} title={t}>{t}</AuiBadge>)}
-              {tech.length > 2 && <AuiBadge tone="neutral" title={tech.join(", ")}>+{tech.length - 2}</AuiBadge>}
+              {tech.slice(0, 2).map((t) => <span className="chip tech" key={t} title={t}>{t}</span>)}
+              {tech.length > 2 && <span className="chip tech chipMore" title={tech.join(", ")} aria-label={`${tech.length - 2} more tags: ${tech.slice(2).join(", ")}`}>+{tech.length - 2}</span>}
             </div>
           )}
         </div>
