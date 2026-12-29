@@ -55,6 +55,16 @@ desktop; mobile 390 keeps Filter left and the toggle right on their own
 44px row. Popover, Escape focus-restore, and mobile sheet unchanged.
 `npx tsc --noEmit`, `npm test`, `npm run build` pass.
 
+## Follow-up: search stretches to Filter
+
+Owner review: the search field itself must fill the row, not stop at
+460px with dead space before Filter. The cap is removed
+(`flex:1 1 auto; max-width:none`), so search spans from the left edge to
+the Filter button at every desktop/tablet width, with Filter + Board/List
++ Add job still pinned far right. Mobile unchanged (search full row,
+actions on their own row). `npx tsc --noEmit`, `npm test`, `npm run
+build` pass.
+
 ## Limitations
 
 - Screenshots use mocked sample data, not production data.

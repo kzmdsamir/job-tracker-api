@@ -960,7 +960,7 @@ button.staleRow:hover{background:var(--surface-2)}
 /* Issue #26: unified Filter, icon toggle, elevated card surface */
 /* One 36px toolbar row: search grows, controls stay compact and grouped. */
 .facetToolbar{flex-wrap:nowrap}
-.facetToolbar .searchBox{flex:1 1 180px;max-width:460px;min-width:0}
+.facetToolbar .searchBox{flex:1 1 auto;max-width:none;min-width:0}
 .facetToolbar .searchBox input{min-height:36px;height:36px}
 /* Filter + Board/List + Add job pinned to the far right of the row. */
 .toolbarActions{display:flex;align-items:center;gap:8px;margin-left:auto;flex:none}
