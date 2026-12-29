@@ -43,7 +43,7 @@ pytest -q
 ```
 
 ## Architecture
-Next.js dashboard (Vercel) -> FastAPI REST API (Render) -> PostgreSQL (Supabase pooler). JWT Bearer auth, PBKDF2 password hashing, SQLAlchemy ORM, Pydantic validation, per-user isolation for companies/jobs/applications/notes, in-memory auth rate limit (20/min/IP, env-tunable; single-instance only), exact-origin CORS (frontend + localhost; no wildcard).
+Next.js dashboard (Vercel) -> FastAPI REST API (Render) -> PostgreSQL (Supabase pooler). JWT Bearer auth, PBKDF2 password hashing, SQLAlchemy ORM, Pydantic validation, per-user isolation for companies/jobs/applications/notes, in-memory auth rate limit (20/min/IP, env-tunable; single-instance only), exact-origin CORS (frontend + localhost + scoped own-Vercel-preview pattern; no wildcard).
 
 ## Features
 Register/login, companies/jobs/applications/notes CRUD, search/filter/pagination, pipeline stats, deadline window, Swagger docs, health + DB health, Docker/compose files (build/run untested in build env).
@@ -136,8 +136,11 @@ npm run dev                  # http://localhost:3000
 npm run build                # production build check
 ```
 
-Backend CORS: localhost:3000 by default, any `https://*.vercel.app`,
-extra origins via `CORS_ORIGINS` env (comma-separated).
+Backend CORS: production frontend + localhost exact origins, plus this
+project's own Vercel preview origins (`job-tracker-api-*-kazisamirs-projects.vercel.app`)
+so preview deployments can log in; unrelated `*.vercel.app` origins are
+rejected. Extra exact origins via `CORS_ORIGINS` env (comma-separated);
+`CORS_ORIGIN_REGEX` overrides the preview pattern (empty disables it).
 Screenshot: `docs/reports/day6-frontend-login.png`.
 Live frontend: https://job-tracker-api-two.vercel.app (Vercel, root `frontend/`,
 `NEXT_PUBLIC_API_URL=https://job-tracker-api-n9h5.onrender.com`).

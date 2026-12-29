@@ -7,9 +7,15 @@ override them without import-order surprises. No secrets live here.
 from __future__ import annotations
 
 import os
+import re
 
 DEFAULT_PUBLIC_BASE_URL = "https://job-tracker-api-n9h5.onrender.com"
 DEFAULT_FRONTEND_BASE_URL = "https://job-tracker-api-two.vercel.app"
+# Only this project's own Vercel preview deployments (branch and hash URLs
+# under the team slug). Unrelated *.vercel.app origins stay rejected.
+DEFAULT_PREVIEW_ORIGIN_REGEX = (
+    r"https://job-tracker-api(-[a-z0-9-]+)?-kazisamirs-projects\.vercel\.app"
+)
 OAUTH_SCOPES = ("tracker:read", "tracker:write")
 SCOPE_DESCRIPTIONS = {
     "tracker:read": "Read your job pipeline",
@@ -61,6 +67,26 @@ def allowed_origins() -> list[str]:
         if origin not in origins:
             origins.append(origin)
     return origins
+
+
+def allowed_origin_regex() -> str | None:
+    """Scoped preview-origin pattern; CORS_ORIGIN_REGEX overrides it.
+
+    Set CORS_ORIGIN_REGEX to an empty string to disable preview origins.
+    """
+    if "CORS_ORIGIN_REGEX" in os.environ:
+        return os.environ["CORS_ORIGIN_REGEX"].strip() or None
+    return DEFAULT_PREVIEW_ORIGIN_REGEX
+
+
+def is_allowed_origin(origin: str | None) -> bool:
+    if not origin:
+        return False
+    cleaned = origin.strip().rstrip("/")
+    if cleaned in allowed_origins():
+        return True
+    pattern = allowed_origin_regex()
+    return bool(pattern) and re.fullmatch(pattern, cleaned) is not None
 
 
 def allowed_hosts() -> list[str]:
