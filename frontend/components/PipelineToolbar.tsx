@@ -72,10 +72,13 @@ function FacetPanel({ label, options, selected, onToggle, searchable }: {
 export default function PipelineToolbar({
   filters, setFilters, companies, jobs = [], view, setView,
   showViewToggle = true, showArchived, setShowArchived, showArchivedFilter = false,
-  resultCount, totalCount, resultLabel = "jobs", showShowingInChips = true,
+  resultCount, totalCount, resultLabel = "jobs", showShowingInChips = true, onAddJob,
 }: {
   filters: Filters; setFilters: (f: Filters) => void; companies: Company[]; jobs?: Job[];
   view: "board" | "list"; setView: (v: "board" | "list") => void; showViewToggle?: boolean;
+  /* Issue #24: when set, the toolbar owns the single "Add job" action,
+     grouped with Board/List + Filters (Pipeline desktop). */
+  onAddJob?: () => void;
   showArchived?: boolean; setShowArchived?: (value: boolean) => void; showArchivedFilter?: boolean;
   resultCount?: number; totalCount?: number; resultLabel?: string; showShowingInChips?: boolean;
 }) {
@@ -277,14 +280,25 @@ export default function PipelineToolbar({
         )}
       </div>
 
-      {showViewToggle && (
-        <div className="toggle iconToggle" role="group" aria-label="View">
-          <button type="button" className={view === "board" ? "active" : ""}
-            aria-label="Board view" aria-pressed={view === "board"} title="Board view"
-            onClick={() => setView("board")}><Icon d={icons.board} size={17} /></button>
-          <button type="button" className={view === "list" ? "active" : ""}
-            aria-label="List view" aria-pressed={view === "list"} title="List view"
-            onClick={() => setView("list")}><Icon d={icons.list} size={17} /></button>
+      {/* Issue #24: Board/List, Filters (facet row / mobile sheet above) and
+          Add job read as one grouped cluster at the toolbar's right edge. */}
+      {(showViewToggle || onAddJob) && (
+        <div className="toolbarCluster">
+          {showViewToggle && (
+            <div className="toggle iconToggle" role="group" aria-label="View">
+              <button type="button" className={view === "board" ? "active" : ""}
+                aria-label="Board view" aria-pressed={view === "board"} title="Board view"
+                onClick={() => setView("board")}><Icon d={icons.board} size={17} /><span className="toggleLabel">Board</span></button>
+              <button type="button" className={view === "list" ? "active" : ""}
+                aria-label="List view" aria-pressed={view === "list"} title="List view"
+                onClick={() => setView("list")}><Icon d={icons.list} size={17} /><span className="toggleLabel">List</span></button>
+            </div>
+          )}
+          {onAddJob && (
+            <button type="button" className="btn primary toolbarAdd" onClick={onAddJob}>
+              <Icon d={icons.plus} />Add job
+            </button>
+          )}
         </div>
       )}
 

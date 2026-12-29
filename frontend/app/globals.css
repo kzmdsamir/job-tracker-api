@@ -913,3 +913,44 @@ button.staleRow:hover{background:var(--surface-2)}
 
 /* Right-edge facet popovers open leftward so they never overflow the viewport */
 .facetRow .facetWrap:nth-last-of-type(-n+2) .facetPopover{left:auto;right:0}
+
+/* Issue #24: card salary row, grouped toolbar cluster, progressive loading */
+/* Salary gets its own full-width row under the title — no title collision. */
+.cardSalaryRow{display:flex;align-items:baseline;gap:8px;min-width:0}
+.cardSalaryLabel{font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.05em;color:var(--muted);flex:none}
+.cardSalaryRow .cardSalary{overflow:hidden;text-overflow:ellipsis}
+.cardMeta .chip{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.cardMeta .chipMore{flex:none}
+/* NEXT stays compact: clamped to 2 lines, footer anchored by margin-top:auto. */
+.jobCard .nextStrip{min-height:0}
+.jobCard .cardFoot{margin-top:auto}
+
+/* Board/List + Add job cluster at the toolbar's right edge (Filters = facet
+   row on desktop, Filters sheet button on mobile — both unchanged). */
+.toolbarCluster{display:flex;align-items:center;gap:8px;margin-left:auto;flex:none}
+.toolbarCluster .toggle{margin-left:0}
+.toolbarCluster .iconToggle button{gap:6px;padding:6px 12px;font-size:13px;font-weight:600}
+.toolbarAdd{min-height:44px;white-space:nowrap}
+@media (max-width:767px){
+  /* Mobile keeps the single Add job in the top bar; toolbar shows
+     search + Filters + Board/List icons only. */
+  .toolbarAdd{display:none}
+  .toggleLabel{display:none}
+  .toolbarCluster{margin-left:0}
+  .toolbarCluster .iconToggle button{padding:6px 10px}
+}
+
+/* Progressive loading: 150ms anti-flash placeholder, refresh keeps cards. */
+.boardPlaceholder{min-height:320px}
+.kanban.isRefreshing{opacity:.72;transition:opacity .18s}
+.loadErrorBar{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;
+  background:var(--danger-soft);border:1px solid var(--border);border-radius:var(--r-col);
+  padding:12px 16px;margin:0 0 16px;color:var(--danger);font-size:13.5px}
+.loadErrorBar p{margin:0;min-width:0}
+.loadErrorBar .btn{flex:none}
+@media (prefers-reduced-motion:reduce){
+  .sk{animation:none}
+  .jobCard:hover{transform:none}
+  .kanban.isRefreshing{transition:none}
+  .filterSheet{animation:none}
+}
