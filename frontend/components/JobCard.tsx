@@ -1,9 +1,9 @@
 "use client";
 import { useRef, useState } from "react";
 import type { Application, Status } from "../lib/api";
-import { deadlineInfo, extractTech, fmtDateShort, fmtSalary, hashHue, companyInitials, inferWorkMode, relDays } from "../lib/utils";
+import { deadlineInfo, extractTech, fmtDateShort, fmtSalary, inferWorkMode, relDays } from "../lib/utils";
 import { toDisplayWorkMode } from "../lib/extrasSync";
-import { Icon, PortalMenu, StatusPillSelect, icons } from "./ui";
+import { CompanyMonogram, Icon, PortalMenu, StatusPillSelect, icons } from "./ui";
 
 export interface CardActions {
   onMove: (app: Application, s: Status) => void;
@@ -23,7 +23,6 @@ export default function JobCard({ app, actions, dragging, onDragStart, onDragEnd
   const menuBtnRef = useRef<HTMLButtonElement>(null);
   const job = app.job;
   const companyName = job?.company?.name || "No company";
-  const hue = hashHue(companyName);
   const workModeRaw = toDisplayWorkMode(job?.work_mode) || inferWorkMode(job?.location || null);
   // Dedupe: work style / location words never reappear as tag pills.
   const tech = extractTech(job?.title || "", job?.tags || []).filter((t) => {
@@ -45,9 +44,7 @@ export default function JobCard({ app, actions, dragging, onDragStart, onDragEnd
       onDragStart={(e) => { e.dataTransfer.setData("text/plain", String(app.id)); e.dataTransfer.effectAllowed = "move"; onDragStart?.(); }}
       onDragEnd={onDragEnd} aria-label={`${job?.title || "Job"} at ${companyName}`}>
       <div className="cardTop">
-        <span className="monogram" style={{ background: `hsl(${hue} 65% 90%)`, color: `hsl(${hue} 55% 32%)` }} aria-hidden="true">
-          {companyInitials(companyName)}
-        </span>
+        <CompanyMonogram name={companyName} />
         <div className="cardTitles">
           <h3>{job?.title || `Job #${app.job_id}`}</h3>
           <p>{companyName}</p>

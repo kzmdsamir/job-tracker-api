@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { deadlineInfo, fmtDate, fmtDateShort, parseDateOnly, relDays } from "../lib/utils.ts";
+import { companyInitials, deadlineInfo, fmtDate, fmtDateShort, parseDateOnly, relDays } from "../lib/utils.ts";
 
 // Production API shape: date-only strings (backend Date columns).
 assert.equal(fmtDateShort("2026-12-26"), "26 Dec");
@@ -18,4 +18,14 @@ for (const bad of ["", "not-a-date", "26/12/2026", "2026-02-31", "2026-13-01", n
   }
 }
 assert.equal(relDays(new Date().toISOString().slice(0, 10)) >= -1, true);
-console.log("utils date tests passed");
+// Company initials: first letters of first two words, camelCase humps for
+// single words, legal suffixes dropped — never a plain slice(0, 2).
+assert.equal(companyInitials("Nagorik Technologies"), "NT");
+assert.equal(companyInitials("Innjoy Technology Ltd."), "IT");
+assert.equal(companyInitials("Sample Studio"), "SS");
+assert.equal(companyInitials("WorkSprout"), "WS");
+assert.equal(companyInitials("GoInnovior"), "GI");
+assert.equal(companyInitials("Riseup Labs"), "RL");
+assert.equal(companyInitials("Acme Ltd"), "AC");
+assert.equal(companyInitials(""), "?");
+console.log("utils date + initials tests passed");

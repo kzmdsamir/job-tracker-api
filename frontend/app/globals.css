@@ -24,6 +24,9 @@ html[data-theme="dark"]{
   --shadow-card:0 1px 2px rgba(0,0,0,.4),0 4px 16px -8px rgba(0,0,0,.6);
   --shadow-float:0 4px 8px -2px rgba(0,0,0,.5),0 16px 40px -12px rgba(0,0,0,.8);
   --frost:rgba(9,9,11,.82);
+  /* Muted but distinct stage dots on dark: slate / blue / violet / amber. */
+  --saved:#94A3B8; --applied:#60A5FA; --screening:#A78BFA; --interview:#FBBF24;
+  --offer:#34D399; --rejected:#FB7185; --accepted:#34D399;
   --column-bg:#101013; --card-bg:#1D1D22; --card-border:#303038;
 }
 *{box-sizing:border-box}
@@ -234,9 +237,20 @@ html[data-theme="dark"] .kpi.danger .kpiValue,html[data-theme="dark"] .kpi.dange
 .jobCard:hover{box-shadow:var(--shadow-float);transform:translateY(-1px)}
 .jobCard.dragging{opacity:.45;cursor:grabbing}
 .cardTop{display:flex;gap:10px;align-items:flex-start}
-.monogram{width:36px;height:36px;border-radius:9px;flex:none;display:inline-flex;align-items:center;
-  justify-content:center;font-weight:700;font-size:13px}
-.monogram.large{width:44px;height:44px;font-size:15px;border-radius:11px}
+/* Company monogram: quiet glass tile, never a solid bright pastel block.
+   --mono-hue is set inline per company (deterministic); fill/border/text
+   stay low-contrast in both themes so titles lead the hierarchy. */
+.monogram{width:34px;height:34px;border-radius:8px;flex:none;display:inline-flex;align-items:center;
+  justify-content:center;font-weight:600;font-size:12px;letter-spacing:.02em;
+  background:hsl(var(--mono-hue,258) 45% 45% / .07);
+  border:1px solid hsl(var(--mono-hue,258) 45% 40% / .20);
+  color:hsl(var(--mono-hue,258) 45% 30%)}
+html[data-theme="dark"] .monogram{
+  background:hsl(var(--mono-hue,258) 55% 62% / .11);
+  border-color:hsl(var(--mono-hue,258) 55% 68% / .20);
+  color:hsl(var(--mono-hue,258) 65% 82%)}
+.monogram.large{width:40px;height:40px;font-size:13px;border-radius:9px}
+.companyCard .monogram{width:36px;height:36px}
 .cardTitles{flex:1;min-width:0}
 .cardTitles h3{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
 .cardTitles p{margin:2px 0 0;color:var(--muted);font-size:12.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -1129,6 +1143,7 @@ html[data-theme="dark"] .cardSalaryRow .cardSalary{color:#A5B4FC}
   .companyChevron{display:block}
 }
 @media (max-width:767px){
+  .list.mobileList .monogram,.companyGrid .companyCard .monogram{width:32px;height:32px;border-radius:8px;font-size:11.5px}
   .list.mobileList .listMain{flex:1 1 auto;min-width:0}
   .list.mobileList .metaRow{min-width:0;max-width:100%}
   .list.mobileList .metaLoc{overflow:hidden;text-overflow:ellipsis}

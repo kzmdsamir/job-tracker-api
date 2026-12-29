@@ -2,10 +2,10 @@
 import { FormEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Application, Company, Job, Note, Page, STATUSES, Stats, Status, User, api, ApiError, SESSION_EXPIRED_EVENT } from "../lib/api";
 import {
-  JobExtras, NEXT_STAGE, STAGE_LABEL, deadlineInfo, fmtDate, fmtSalary, hashHue,
-  companyInitials, inferWorkMode, loadExtras, relDays, todayISO,
+  JobExtras, NEXT_STAGE, STAGE_LABEL, deadlineInfo, fmtDate, fmtSalary,
+  inferWorkMode, loadExtras, relDays, todayISO,
 } from "../lib/utils";
-import { ConfirmDialog, DeadlineBadge, EmptyState, Icon, OverflowMenu, SkeletonBoard, Spinner, StatusPill, StatusPillSelect, Toast, Toasts, icons } from "../components/ui";
+import { CompanyMonogram, ConfirmDialog, DeadlineBadge, EmptyState, Icon, OverflowMenu, SkeletonBoard, Spinner, StatusPill, StatusPillSelect, Toast, Toasts, icons } from "../components/ui";
 import KpiStrip from "../components/KpiStrip";
 import PipelineToolbar, { EMPTY_FILTERS, Filters, NOT_SPECIFIED } from "../components/PipelineToolbar";
 import JobCard from "../components/JobCard";
@@ -848,7 +848,7 @@ export default function Home() {
                       return (
                         <tr key={job.id}>
                           <td><div className="roleCell">
-                            <span className="monogram" style={{ background: `hsl(${hashHue(job.company?.name || job.title)} 65% 90%)`, color: `hsl(${hashHue(job.company?.name || job.title)} 55% 32%)` }} aria-hidden="true">{companyInitials(job.company?.name || job.title)}</span>
+                            <CompanyMonogram name={job.company?.name || job.title} />
                             <div className="listMain"><b title={job.title}>{job.title}</b><small>{job.company?.name || "No company"}</small></div>
                           </div></td>
                           <td>{job.location || mode || <span className="mutedCell">—</span>}{job.location && mode && mode.toLowerCase() !== job.location.toLowerCase() && <small className="cellSub">{mode}</small>}</td>
@@ -885,9 +885,7 @@ export default function Home() {
                   const mode = toDisplayWorkMode(job.work_mode) || inferWorkMode(job.location);
                   return (
                     <div className="listRow" key={job.id}>
-                      <span className="monogram" style={{ background: `hsl(${hashHue(job.company?.name || job.title)} 65% 90%)`, color: `hsl(${hashHue(job.company?.name || job.title)} 55% 32%)` }} aria-hidden="true">
-                        {companyInitials(job.company?.name || job.title)}
-                      </span>
+                      <CompanyMonogram name={job.company?.name || job.title} />
                       <div className="listMain">
                         <b>{job.title}</b>
                         <small className="rowCompany">{job.company?.name || "No company"}</small>
@@ -956,9 +954,7 @@ export default function Home() {
                   return (
                     <div className="companyCard" key={c.id}>
                       <div className="companyHead">
-                        <span className="monogram" style={{ background: `hsl(${hashHue(c.name)} 65% 90%)`, color: `hsl(${hashHue(c.name)} 55% 32%)` }} aria-hidden="true">
-                          {companyInitials(c.name)}
-                        </span>
+                        <CompanyMonogram name={c.name} />
                         <div className="listMain">
                           <b>{c.name}</b>
                           {c.location && <small>{c.location}</small>}
@@ -1021,7 +1017,7 @@ export default function Home() {
                     : filteredApplications.map((app) => (
                       <tr key={app.id}>
                         <td><div className="roleCell">
-                          <span className="monogram" style={{ background: `hsl(${hashHue(app.job?.company?.name || app.job?.title || "Job")} 65% 90%)`, color: `hsl(${hashHue(app.job?.company?.name || app.job?.title || "Job")} 55% 32%)` }} aria-hidden="true">{companyInitials(app.job?.company?.name || app.job?.title || "Job")}</span>
+                          <CompanyMonogram name={app.job?.company?.name || app.job?.title || "Job"} />
                           <div className="listMain"><b title={app.job?.title}>{app.job?.title || `Job #${app.job_id}`}</b><small>{app.job?.company?.name || "No company"}{app.archived_at ? " · Archived" : ""}</small></div>
                         </div></td>
                         <td className="mono">{app.applied_at ? fmtDate(app.applied_at) : <span className="mutedCell">—</span>}</td>
@@ -1054,7 +1050,7 @@ export default function Home() {
                   return (
                   <article className="listRow appRow" key={app.id}>
                     <div className="appRowHead">
-                      <span className="monogram" style={{ background: `hsl(${hashHue(app.job?.company?.name || app.job?.title || "Job")} 65% 90%)`, color: `hsl(${hashHue(app.job?.company?.name || app.job?.title || "Job")} 55% 32%)` }} aria-hidden="true">{companyInitials(app.job?.company?.name || app.job?.title || "Job")}</span>
+                      <CompanyMonogram name={app.job?.company?.name || app.job?.title || "Job"} />
                       <div className="listMain">
                         <b>{app.job?.title || `Job #${app.job_id}`}</b>
                         <small className="rowCompany">{app.job?.company?.name || "No company"}{app.archived_at ? " · Archived" : ""}</small>
