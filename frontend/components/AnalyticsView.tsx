@@ -73,7 +73,19 @@ export default function AnalyticsView({
   const activeFunnel = FUNNEL_STAGES.reduce(
     (sum, stage) => sum + (data.by_stage[stage] || 0), 0,
   );
-  const maxFunnel = Math.max(1, ...FUNNEL_STAGES.map((s) => data.by_stage[s] || 0));
+  // Conversion bars count applications that ever reached a stage. The
+  // fallback keeps the preview honest against an older backend: Applied
+  // is the applied cohort and later bars are conversion numerators.
+  const reachedCounts: Record<string, number> = data.reached_stage_counts || {
+    applied: data.applied_cohort_size,
+    screening: data.conversions.applied_to_screening?.numerator || 0,
+    interview: data.conversions.screening_to_interview?.numerator || 0,
+    offer: data.conversions.interview_to_offer?.numerator || 0,
+    accepted: data.by_stage.accepted || 0,
+  };
+  const maxFunnel = Math.max(1, ...FUNNEL_STAGES.map((s) => reachedCounts[s] || 0));
+  const archivedExcluded = data.archived_in_window_count ?? data.archived_count;
+  const breakdown = data.response_breakdown;
   const maxVelocity = Math.max(
     1, ...data.weekly_velocity.map((w) => w.applications_submitted),
   );
@@ -84,13 +96,13 @@ export default function AnalyticsView({
       value: pct(response.rate),
       hint: response.status === "insufficient_data"
         ? "insufficient data yet"
-        : `${response.display} moved past applied`,
+        : `${response.display} responded or reached an outcome`,
       tone: "",
     },
     {
-      label: "Active funnel",
+      label: "In funnel now",
       value: String(activeFunnel),
-      hint: `${data.cohort_size} in cohort · ${data.archived_count} archived`,
+      hint: `${data.cohort_size} in cohort · ${data.by_stage.saved || 0} saved · ${data.by_stage.rejected || 0} rejected · ${archivedExcluded} archived excluded`,
       tone: "",
     },
     {
@@ -142,8 +154,11 @@ export default function AnalyticsView({
       )}
       <section className="panel analyticsPanel">
         <h2>Conversion funnel</h2>
+        <p className="sub analyticsFunnelNote">
+          Bars show applications that reached each stage. Current snapshot: {data.by_stage.applied || 0} Applied · {data.by_stage.rejected || 0} Rejected.
+        </p>
         {FUNNEL_STAGES.map((stage) => {
-          const n = data.by_stage[stage] || 0;
+          const n = reachedCounts[stage] || 0;
           return (
             <div className="funnelRow" key={stage}>
               <span className="funnelLabel">
@@ -167,6 +182,11 @@ export default function AnalyticsView({
             </span>
           ))}
         </div>
+        <p className="sub analyticsFunnelNote">
+          {breakdown
+            ? <>Response {response.display} = {breakdown.progressed_to_screening_or_later} progressed to Screening or later + {breakdown.rejected_without_screening} rejected without Screening + {breakdown.employer_reply_without_stage_change} employer {breakdown.employer_reply_without_stage_change === 1 ? "reply" : "replies"} without a stage change.</>
+            : <>Overall response includes progression, rejection, or an explicit employer reply; Applied to Screening counts progression only.</>}
+        </p>
       </section>
 
       <section className="panel analyticsPanel">

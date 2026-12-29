@@ -286,12 +286,21 @@ export default function SettingsView({ token, user, toast, onLogout }: { token: 
           <span className="settingsFieldLabel" id="settings-scope-label">Permissions</span>
         <div className="settingsScope" role="radiogroup" aria-labelledby="settings-scope-label">
           <button type="button" role="radio" aria-checked={scopeSel === "read"} className={scopeSel === "read" ? "settingsScopeCard active" : "settingsScopeCard"} onClick={() => { setScopeSel("read"); setWrite(false); }}>
-            <b>Read-only</b><span className="mono">tracker:read</span>
-            <small>Allowed: inspect pipeline, search applications, view details, deadlines and analytics. Not allowed: create, move stages, add notes, archive.</small>
+            <span className="settingsScopeHead">
+              <span className="settingsScopeIcon" aria-hidden="true"><Icon d={icons.eye} size={16} /></span>
+              <b>Read-only</b>
+            </span>
+            <span className="settingsScopeChip mono">tracker:read</span>
+            <small>View pipeline, jobs, deadlines &amp; analytics.</small>
           </button>
           <button type="button" role="radio" aria-checked={scopeSel === "read-write"} className={scopeSel === "read-write" ? "settingsScopeCard active" : "settingsScopeCard"} onClick={() => { setScopeSel("read-write"); setWrite(true); }}>
-            <b>Read + Write</b><span className="mono">tracker:read tracker:write</span>
-            <small>Everything in Read-only, plus create applications, move stages, set follow-ups, add notes and archive. Still no hard delete via MCP.</small>
+            <span className="settingsScopeHead">
+              <span className="settingsScopeIcon" aria-hidden="true"><Icon d={icons.edit} size={16} /></span>
+              <b>Read + Write</b>
+              <span className="settingsScopeTag">No hard delete</span>
+            </span>
+            <span className="settingsScopeChip mono">tracker:read tracker:write</span>
+            <small>Read access, plus create, move, note &amp; archive.</small>
           </button>
         </div>
         </div>

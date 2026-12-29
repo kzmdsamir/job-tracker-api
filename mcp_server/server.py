@@ -146,7 +146,7 @@ async def add_application_note(application_id: int, content: str) -> dict[str, A
 async def get_pipeline_analytics(window_days: int = 30, stale_days: int = 14) -> dict[str, Any]:
     """Event-backed funnel/response/ghosting analytics with exact ratios.
 
-    window_days must be 30 or 90. Rates carry numerator/denominator;
+    window_days must be 7, 30, or 90. Rates carry numerator/denominator;
     insufficient_data when the denominator is zero. Archived excluded.
     """
     return await _client().get_pipeline_analytics(window_days, stale_days)

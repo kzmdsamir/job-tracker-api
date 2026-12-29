@@ -152,6 +152,16 @@ def test_analytics_exact_event_fixtures(client):
     assert conv["screening_to_interview"]["display"] == "1/2"
     assert conv["interview_to_offer"]["display"] == "0/1"
     assert conv["overall_response_rate"]["display"] == "3/5"
+    assert data["reached_stage_counts"] == {
+        "applied": 5, "screening": 2, "interview": 1, "offer": 0,
+        "accepted": 0, "rejected": 1,
+    }
+    assert data["response_breakdown"] == {
+        "progressed_to_screening_or_later": 2,
+        "rejected_without_screening": 1,
+        "employer_reply_without_stage_change": 0,
+        "total": 3,
+    }
     assert data["stale_total"] == 1
     assert data["stale_applications"][0]["application_id"] == ids["stale"]
     assert data["stale_applications"][0]["days_stale"] == 20
@@ -171,11 +181,60 @@ def test_analytics_exact_event_fixtures(client):
     tags = {row["key"]: row for row in data["tag_breakdown"]}
     assert tags["python"]["count"] == 2
 
-    # window=all works, invalid window rejected.
-    assert client.get("/analytics/overview?window_days=all",
-                      headers=headers).status_code == 200
-    assert client.get("/analytics/overview?window_days=7",
+    # Every UI window works; unsupported windows are rejected.
+    for window in ("7", "30", "90", "all"):
+        assert client.get(
+            f"/analytics/overview?window_days={window}", headers=headers
+        ).status_code == 200
+    assert client.get("/analytics/overview?window_days=14",
                       headers=headers).status_code == 422
+
+
+def test_analytics_rejected_response_reconciles_across_windows(client):
+    """Regression: 8 current Applied + 1 Rejected is 0/9 to Screening
+    but 1/9 overall response, with the rejected row still in the reached
+    Applied funnel and archived rows excluded by the same window."""
+    headers = register(client, "reconcile@example.com")
+    for index in range(8):
+        quick_add(client, headers, f"Applied {index}", applied_days_ago=2)
+    rejected = quick_add(client, headers, "Rejected Recent",
+                         applied_days_ago=1)
+    move(client, headers, rejected, "rejected")
+    archived = quick_add(client, headers, "Archived Recent",
+                         applied_days_ago=1)
+    assert client.post(
+        f"/applications/{archived}/archive", json={}, headers=headers
+    ).status_code == 200
+    quick_add(client, headers, "Applied 20d", applied_days_ago=20)
+    quick_add(client, headers, "Applied 80d", applied_days_ago=80)
+    quick_add(client, headers, "Applied 120d", applied_days_ago=120)
+
+    expected = {
+        "7": (9, "0/9", "1/9"),
+        "30": (10, "0/10", "1/10"),
+        "90": (11, "0/11", "1/11"),
+        "all": (12, "0/12", "1/12"),
+    }
+    for window, (cohort, screening, response) in expected.items():
+        data = client.get(
+            f"/analytics/overview?window_days={window}", headers=headers
+        ).json()
+        assert data["cohort_size"] == cohort
+        assert data["applied_cohort_size"] == cohort
+        assert data["by_stage"]["applied"] == cohort - 1
+        assert data["by_stage"]["rejected"] == 1
+        assert data["reached_stage_counts"]["applied"] == cohort
+        assert data["reached_stage_counts"]["screening"] == 0
+        assert data["conversions"]["applied_to_screening"]["display"] == screening
+        assert data["overall_response_rate"]["display"] == response
+        assert data["response_breakdown"] == {
+            "progressed_to_screening_or_later": 0,
+            "rejected_without_screening": 1,
+            "employer_reply_without_stage_change": 0,
+            "total": 1,
+        }
+        assert data["archived_count"] == 1
+        assert data["archived_in_window_count"] == 1
 
 
 def test_analytics_zero_applications_insufficient_data(client):

@@ -674,9 +674,9 @@ def _parse_window_days(raw: str) -> int | None:
     value = str(raw).strip().lower()
     if value == "all":
         return None
-    if value in {"30", "90"}:
+    if value in {"7", "30", "90"}:
         return int(value)
-    raise HTTPException(422, "window_days must be 30, 90, or all")
+    raise HTTPException(422, "window_days must be 7, 30, 90, or all")
 
 
 @analytics_router.get("/overview")

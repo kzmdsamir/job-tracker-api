@@ -236,7 +236,7 @@ Event-backed career analytics computed strictly from persisted
 metrics. Ratios always show exact numerator/denominator (for example
 `5/27`) and report `insufficient_data` when the denominator is zero.
 
-- `GET /analytics/overview?window_days=30|90|all&stale_days=14` —
+- `GET /analytics/overview?window_days=7|30|90|all&stale_days=14` —
   stage funnel, `applied_to_screening`, `screening_to_interview`,
   `interview_to_offer`, `overall_response_rate`, ghosting/stale
   detector (applied, no recruiter reply/note/stage change in

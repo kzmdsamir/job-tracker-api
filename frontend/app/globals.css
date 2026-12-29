@@ -220,7 +220,10 @@ html[data-theme="dark"] .kpi.danger .kpiValue,html[data-theme="dark"] .kpi.dange
 .colCount{color:var(--muted);font-size:12px;background:var(--surface);border:1px solid var(--border);
   border-radius:9999px;padding:0 8px;line-height:19px}
 .colAdd{margin-left:auto}
-.columnBody{display:flex;flex-direction:column;gap:10px;overflow-y:auto;min-height:0;min-width:0;padding-right:2px;
+.columnBody{display:flex;flex-direction:column;gap:10px;overflow-y:auto;min-height:0;min-width:0;
+  /* Room for the 2px focus outline + 2px offset and hover lift/shadow,
+     so first/last cards never clip against the scroll container. */
+  padding:5px 5px 9px;scroll-padding-top:8px;scroll-padding-bottom:8px;
   scrollbar-width:thin;scrollbar-color:var(--scroll-thumb) transparent}
 .columnBody::-webkit-scrollbar{width:6px}
 .columnBody::-webkit-scrollbar-track{background:transparent}
@@ -628,10 +631,17 @@ button.staleRow:hover{background:var(--surface-2)}
 .settingsOverview{display:flex;gap:14px;align-items:flex-start;justify-content:space-between;border:1px solid var(--border);border-radius:var(--r-card);padding:16px;background:var(--accent-soft);margin:14px 0}
 .settingsOverviewMain{display:flex;flex-direction:column;gap:7px;min-width:0}
 .settingsOverviewMain small{color:var(--muted);font-size:12.5px}
-.settingsScope{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin:0 0 10px}
-.settingsScopeCard{text-align:left;border:1px solid var(--border);border-radius:var(--r-card);background:var(--surface);color:var(--text);padding:14px;cursor:pointer;display:flex;flex-direction:column;gap:5px;min-height:44px}
+.settingsScope{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin:0 0 10px;align-items:stretch}
+.settingsScopeCard{text-align:left;border:1px solid var(--border);border-radius:var(--r-card);background:var(--surface);color:var(--text);padding:14px;cursor:pointer;display:flex;flex-direction:column;align-items:flex-start;gap:8px;min-height:112px;height:100%;transition:border-color .15s,box-shadow .15s,background .15s}
+.settingsScopeCard:hover{border-color:var(--muted)}
 .settingsScopeCard.active{border-color:var(--accent);box-shadow:0 0 0 2px var(--accent-soft)}
-.settingsScopeCard small{color:var(--muted);line-height:1.45}
+.settingsScopeCard:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.settingsScopeHead{display:flex;align-items:center;gap:8px;width:100%;min-width:0}
+.settingsScopeHead b{font-size:14px;line-height:1.25}
+.settingsScopeIcon{width:28px;height:28px;flex:none;display:inline-flex;align-items:center;justify-content:center;border-radius:8px;background:var(--accent-soft);color:var(--accent);border:1px solid var(--border)}
+.settingsScopeChip{display:inline-flex;align-items:center;max-width:100%;padding:3px 8px;border:1px solid var(--border);border-radius:9999px;background:var(--surface-2);color:var(--text-2);font-size:11px;line-height:1.35;overflow-wrap:anywhere}
+.settingsScopeTag{margin-left:auto;flex:none;color:var(--muted);font-size:10.5px;font-weight:650;letter-spacing:.02em}
+.settingsScopeCard small{color:var(--muted);font-size:12.5px;line-height:1.45}
 .settingsTabs{display:flex;gap:6px;overflow-x:auto;padding:4px 0 10px;scrollbar-width:thin}
 .settingsTabs button{flex:none;border:1px solid var(--border);background:var(--surface);color:var(--muted);border-radius:9999px;padding:8px 14px;font-weight:650;cursor:pointer;min-height:44px}
 .settingsTabs button.active{background:var(--accent);border-color:var(--accent);color:#fff}
@@ -1207,3 +1217,8 @@ html[data-theme] .analyticsKpis .kpi.warn{background:var(--surface);border-color
   .appRow .rowCompanyName{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
   .appRow .rowDate{flex:none}
 }
+
+/* Issue #34: Analytics definitions stay visible beside the funnel. */
+.analyticsFunnelNote{margin:4px 0 10px;line-height:1.5}
+.analyticsPanel .chipRow + .analyticsFunnelNote{margin:10px 0 0}
+@media (prefers-reduced-motion:reduce){.settingsScopeCard{transition:none}}
