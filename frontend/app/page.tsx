@@ -12,6 +12,7 @@ import JobCard from "../components/JobCard";
 import KanbanColumn from "../components/KanbanColumn";
 import AddJobDrawer, { EMPTY_JOB_FORM, JobFormState } from "../components/AddJobDrawer";
 import SettingsView from "../components/SettingsView";
+import { AuiBadge, AuiCard, AuiCardContent, AuiCardFooter, AuiCardHeader } from "../components/affect";
 import AnalyticsView from "../components/AnalyticsView";
 import {
   LEGACY_EXTRAS_SYNCED_KEY, executeLegacyExtrasSync, hasLegacyExtras,
@@ -954,19 +955,21 @@ export default function Home() {
                   const companyJobs = jobs.filter((j) => j.company_id === c.id);
                   const stageCounts = STATUSES.map((st) => ({ st, n: applications.filter((a) => a.status === st && companyJobs.some((j) => j.id === a.job_id)).length })).filter((x) => x.n > 0);
                   return (
-                    <div className="companyCard" key={c.id}>
-                      <div className="companyHead">
-                        <span className="monogram large" style={{ background: `hsl(${hashHue(c.name)} 65% 90%)`, color: `hsl(${hashHue(c.name)} 55% 32%)` }} aria-hidden="true">
-                          {companyInitials(c.name)}
-                        </span>
-                        {c.website && <a className="iconBtn small" href={c.website} target="_blank" rel="noreferrer" aria-label={`${c.name} website`}><Icon d={icons.globe} size={15} /></a>}
-                      </div>
-                      <b>{c.name}</b>
-                      {c.location && <small>{c.location}</small>}
-                      <div className="chipRow">
-                        <span className="chip"><span className="mono">{applications.filter((a) => !["rejected","accepted"].includes(a.status) && companyJobs.some((j) => j.id === a.job_id)).length}</span>&nbsp;active · <span className="mono">{companyJobs.length}</span>&nbsp;total</span>
-                        {stageCounts.map(({ st, n }) => <span className={`pill st-${st}`} key={st}><span className="dot" aria-hidden="true" /><span className="mono">{n}</span>&nbsp;{STAGE_LABEL[st]}</span>)}
-                      </div>
+                    <AuiCard className="companyCard" key={c.id}>
+                      <AuiCardHeader
+                        icon={<span className="monogram large" style={{ background: `hsl(${hashHue(c.name)} 65% 90%)`, color: `hsl(${hashHue(c.name)} 55% 32%)` }} aria-hidden="true">{companyInitials(c.name)}</span>}
+                        title={c.name}
+                        description={c.location || undefined}
+                        action={c.website ? <a className="iconBtn small" href={c.website} target="_blank" rel="noreferrer" aria-label={`${c.name} website`} title="Open website"><Icon d={icons.globe} size={15} /></a> : undefined}
+                      />
+                      <AuiCardContent>
+                        <div className="companyMetrics">
+                          <AuiBadge><span className="mono">{applications.filter((a) => !["rejected","accepted"].includes(a.status) && companyJobs.some((j) => j.id === a.job_id)).length}</span>&nbsp;active</AuiBadge>
+                          <AuiBadge><span className="mono">{companyJobs.length}</span>&nbsp;total jobs</AuiBadge>
+                          {stageCounts.map(({ st, n }) => <span className={`pill st-${st}`} key={st}><span className="dot" aria-hidden="true" /><span className="mono">{n}</span>&nbsp;{STAGE_LABEL[st]}</span>)}
+                        </div>
+                      </AuiCardContent>
+                      <AuiCardFooter>
                       <div className="rowActions">
                         <button type="button" className="btn quiet small" onClick={() => openDrawer({ ...EMPTY_JOB_FORM, companyName: c.name, companyWebsite: c.website || "", location: c.location || "" }, null)}>
                           <Icon d={icons.plus} size={13} />Add job
@@ -974,7 +977,8 @@ export default function Home() {
                         <button type="button" className="btn quiet small" onClick={() => setCompanyDrawer({ id: c.id, name: c.name, website: c.website || "", location: c.location || "" })}>Edit</button>
                         <OverflowMenu label={`More actions for ${c.name}`} items={[{ label: "Delete", icon: icons.trash, danger: true, onClick: () => askDeleteCompany(c) }]} />
                       </div>
-                    </div>
+                      </AuiCardFooter>
+                    </AuiCard>
                   );
                 })}
             </div>

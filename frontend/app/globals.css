@@ -13,6 +13,12 @@
   --offer:#059669; --rejected:#E11D48; --accepted:#059669;
   --r-col:12px; --r-card:10px; --r-ctl:8px;
   --column-bg:#F1F1F4; --card-bg:#FFFFFF; --card-border:#DDDDE3;
+  /* affectUI tokens mapped once to Job Tracker identity (issue #28) */
+  --aui-surface:var(--card-bg); --aui-subtle:var(--surface-2); --aui-ink:var(--text);
+  --aui-muted:var(--muted); --aui-border:var(--card-border); --aui-border-strong:#C9C9D1;
+  --aui-accent:var(--accent); --aui-accent-soft:var(--accent-soft); --aui-focus:var(--accent);
+  --aui-radius-lg:12px; --aui-shadow-card:var(--shadow-card);
+  --aui-font:"Inter",-apple-system,"Segoe UI",Roboto,Arial,sans-serif;
 }
 html[data-theme="dark"]{
   color-scheme:dark;
@@ -25,6 +31,7 @@ html[data-theme="dark"]{
   --shadow-float:0 4px 8px -2px rgba(0,0,0,.5),0 16px 40px -12px rgba(0,0,0,.8);
   --frost:rgba(9,9,11,.82);
   --column-bg:#101013; --card-bg:#1D1D22; --card-border:#303038;
+  --aui-border-strong:#3F3F46;
 }
 *{box-sizing:border-box}
 html{scroll-behavior:smooth}
@@ -1026,3 +1033,37 @@ html[data-theme="dark"] .cardSalaryRow .cardSalary{color:#A5B4FC}
 @media (min-width:768px){
   .cardTags .chip{min-height:22px;padding:2px 7px;font-size:11px}
 }
+
+/* Issue #28 — selective affectUI clean-card system (free MIT pattern).
+   Single elevated surface, hairline border, transparent footer separator.
+   Used by Companies cards and mobile Jobs/Applications cards. */
+.auiCard{background:var(--aui-surface);border:1px solid var(--aui-border);
+  border-radius:var(--aui-radius-lg);box-shadow:var(--aui-shadow-card);
+  padding:16px;display:flex;flex-direction:column;gap:12px;min-width:0;height:100%;
+  font-family:var(--aui-font);transition:border-color .16s ease,box-shadow .16s ease}
+.auiCard:hover{border-color:var(--aui-border-strong);box-shadow:var(--shadow-float)}
+.auiCardHead{display:flex;align-items:flex-start;gap:12px;min-width:0}
+.auiCardTitles{display:grid;gap:2px;flex:1;min-width:0}
+.auiCardTitles b{font-size:14.5px;line-height:1.3;overflow-wrap:anywhere}
+.auiCardTitles small{color:var(--aui-muted);font-size:12.5px;overflow-wrap:anywhere}
+.auiCardAction{display:flex;flex:none;align-items:center;gap:4px}
+.auiCardBody{display:flex;flex-direction:column;gap:8px;min-width:0}
+.auiCardFoot{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin-top:auto;
+  border-top:1px solid var(--aui-border);padding-top:10px;background:transparent}
+.auiCardFoot .rowActions{margin-left:auto}
+.auiBadge{display:inline-flex;align-items:center;gap:5px;border-radius:9999px;
+  padding:3px 9px;font-size:11.5px;font-weight:600;line-height:1.5;white-space:nowrap;
+  background:var(--aui-accent-soft);color:var(--aui-accent);border:1px solid transparent}
+.companyMetrics{display:flex;flex-wrap:wrap;gap:6px}
+.companyCard.auiCard{padding:16px}
+/* Mobile list cards: same elevated surface + footer separator rhythm */
+@media (max-width:767px){
+  .listRow{background:var(--aui-surface);border-color:var(--aui-border);
+    border-radius:var(--aui-radius-lg);padding:14px;gap:10px}
+  .listRow .rowActions{border-top:1px solid var(--aui-border);padding-top:10px;width:100%}
+  .listRow .rowActions .btn{min-height:40px}
+  .appRow .nextCallout{background:transparent;border-left:0;border-top:1px solid var(--aui-border);
+    border-radius:0;padding:8px 0 0}
+  .companyGrid{gap:12px}
+}
+@media (prefers-reduced-motion:reduce){.auiCard{transition:none}}
