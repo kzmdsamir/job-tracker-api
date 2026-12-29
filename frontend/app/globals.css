@@ -1092,3 +1092,45 @@ html[data-theme="dark"] .cardSalaryRow .cardSalary{color:#A5B4FC}
   .companyGrid .companyCard>b{grid-column:2;grid-row:1;align-self:center;min-width:0}
   .companyGrid .companyCard>small{grid-column:2}
 }
+
+/* Cohesive polish: desktop Companies cards + limited-data mobile list rows */
+.companyCard{gap:12px;padding:16px}
+.companyCard:hover{box-shadow:var(--shadow-card);transform:none;border-color:var(--muted)}
+.companyHead{align-items:center}
+.companyHead .listMain{min-width:0}
+.companyHead .listMain b{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.companyRoles{color:var(--muted);font-size:12px;white-space:nowrap}
+.companyChevron{display:none;color:var(--muted);font-size:18px;line-height:1}
+.companyMetrics{margin:0;color:var(--muted);font-size:12.5px}
+.companyFoot{margin-top:auto;padding-top:11px;border-top:1px solid var(--border);
+  display:flex;align-items:center;justify-content:space-between;gap:10px}
+.companyFoot small{color:var(--muted);font-size:12px}
+@media (max-width:767px){
+  /* Rows show only what matters: title, company, one meta line, stage. */
+  .list.mobileList .listRow{padding:12px 14px;gap:11px;flex-wrap:nowrap}
+  .list.mobileList .listMain b{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;line-height:1.3}
+  .list.mobileList .rowCompany{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .list.mobileList .metaRow{flex-wrap:nowrap;overflow:hidden;white-space:nowrap;margin-top:2px}
+  .list.mobileList .chip.tech,.list.mobileList .deadlineBadge{display:none}
+  .list.mobileList .rowActions{margin-left:0}
+  .list.mobileList .rowActions .btn{display:none}
+  .list.mobileList .rowSide{align-items:flex-end;gap:4px;flex-shrink:0}
+  .appRow{flex-direction:column;align-items:stretch!important;gap:5px}
+  .appRowHead{display:flex;align-items:center;gap:11px}
+  .appRow .metaRow .cardSalary,.appRow .metaRow .metaLoc{display:none}
+  .appRow .nextCallout{margin:0;padding:0;border:0;background:transparent}
+  .appRow .nextText{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .appRow .rowActions{position:absolute}
+  .list.mobileList .appRow{position:relative;padding-right:48px}
+  .appRow .rowActions{right:8px;bottom:8px}
+  .companyGrid .companyCard{display:block;padding:12px 14px}
+  .companyGrid .companyHead{display:flex}
+  .companyGrid .companyMetrics,.companyGrid .companyFoot{display:none}
+  .companyChevron{display:block}
+}
+@media (max-width:767px){
+  .list.mobileList .listMain{flex:1 1 auto;min-width:0}
+  .list.mobileList .metaRow{min-width:0;max-width:100%}
+  .list.mobileList .metaLoc{overflow:hidden;text-overflow:ellipsis}
+  .list.mobileList .rowActions{flex-shrink:0}
+}

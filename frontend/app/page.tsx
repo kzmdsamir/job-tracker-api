@@ -956,23 +956,29 @@ export default function Home() {
                   return (
                     <div className="companyCard" key={c.id}>
                       <div className="companyHead">
-                        <span className="monogram large" style={{ background: `hsl(${hashHue(c.name)} 65% 90%)`, color: `hsl(${hashHue(c.name)} 55% 32%)` }} aria-hidden="true">
+                        <span className="monogram" style={{ background: `hsl(${hashHue(c.name)} 65% 90%)`, color: `hsl(${hashHue(c.name)} 55% 32%)` }} aria-hidden="true">
                           {companyInitials(c.name)}
                         </span>
-                        {c.website && <a className="iconBtn small" href={c.website} target="_blank" rel="noreferrer" aria-label={`${c.name} website`}><Icon d={icons.globe} size={15} /></a>}
+                        <div className="listMain">
+                          <b>{c.name}</b>
+                          {c.location && <small>{c.location}</small>}
+                        </div>
+                        <span className="companyRoles mono">{applications.filter((a) => !["rejected","accepted"].includes(a.status) && companyJobs.some((j) => j.id === a.job_id)).length} active</span>
+                        <span className="companyChevron" aria-hidden="true">›</span>
+                        <OverflowMenu label={`More actions for ${c.name}`} items={[
+                          { label: "Add job", icon: icons.plus, onClick: () => openDrawer({ ...EMPTY_JOB_FORM, companyName: c.name, companyWebsite: c.website || "", location: c.location || "" }, null) },
+                          { label: "Edit company", icon: icons.edit, onClick: () => setCompanyDrawer({ id: c.id, name: c.name, website: c.website || "", location: c.location || "" }) },
+                          ...(c.website ? [{ label: "Open website", icon: icons.globe, href: c.website }] : []),
+                          { label: "Delete", icon: icons.trash, danger: true, onClick: () => askDeleteCompany(c) },
+                        ]} />
                       </div>
-                      <b>{c.name}</b>
-                      {c.location && <small>{c.location}</small>}
-                      <div className="chipRow">
-                        <span className="chip"><span className="mono">{applications.filter((a) => !["rejected","accepted"].includes(a.status) && companyJobs.some((j) => j.id === a.job_id)).length}</span>&nbsp;active · <span className="mono">{companyJobs.length}</span>&nbsp;total</span>
-                        {stageCounts.map(({ st, n }) => <span className={`pill st-${st}`} key={st}><span className="dot" aria-hidden="true" /><span className="mono">{n}</span>&nbsp;{STAGE_LABEL[st]}</span>)}
-                      </div>
-                      <div className="rowActions">
-                        <button type="button" className="btn quiet small" onClick={() => openDrawer({ ...EMPTY_JOB_FORM, companyName: c.name, companyWebsite: c.website || "", location: c.location || "" }, null)}>
-                          <Icon d={icons.plus} size={13} />Add job
-                        </button>
-                        <button type="button" className="btn quiet small" onClick={() => setCompanyDrawer({ id: c.id, name: c.name, website: c.website || "", location: c.location || "" })}>Edit</button>
-                        <OverflowMenu label={`More actions for ${c.name}`} items={[{ label: "Delete", icon: icons.trash, danger: true, onClick: () => askDeleteCompany(c) }]} />
+                      <p className="companyMetrics">
+                        <span className="mono">{companyJobs.length}</span> role{companyJobs.length === 1 ? "" : "s"}
+                        {stageCounts.map(({ st, n }) => <span key={st}> · <span className="mono">{n}</span> {STAGE_LABEL[st].toLowerCase()}</span>)}
+                      </p>
+                      <div className="companyFoot">
+                        <small>{(() => { const dates = applications.filter((a) => a.applied_at && companyJobs.some((j) => j.id === a.job_id)).map((a) => a.applied_at!).sort(); return dates.length ? `Last applied ${fmtDate(dates[dates.length - 1])}` : "No applications yet"; })()}</small>
+                        <button type="button" className="resetLink" onClick={() => { setFilters({ ...EMPTY_FILTERS, companies: [c.name] }); goView("jobs"); }}>View jobs →</button>
                       </div>
                     </div>
                   );
@@ -1048,6 +1054,7 @@ export default function Home() {
                   return (
                   <article className="listRow appRow" key={app.id}>
                     <div className="appRowHead">
+                      <span className="monogram" style={{ background: `hsl(${hashHue(app.job?.company?.name || app.job?.title || "Job")} 65% 90%)`, color: `hsl(${hashHue(app.job?.company?.name || app.job?.title || "Job")} 55% 32%)` }} aria-hidden="true">{companyInitials(app.job?.company?.name || app.job?.title || "Job")}</span>
                       <div className="listMain">
                         <b>{app.job?.title || `Job #${app.job_id}`}</b>
                         <small className="rowCompany">{app.job?.company?.name || "No company"}{app.archived_at ? " · Archived" : ""}</small>
