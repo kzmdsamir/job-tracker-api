@@ -7,9 +7,10 @@ import type { Status } from "../lib/api";
 
 const FUNNEL_STAGES = ["applied", "screening", "interview", "offer", "accepted"] as const;
 const WINDOWS = [
-  { value: "30", label: "30 days" },
-  { value: "90", label: "90 days" },
-  { value: "all", label: "All time" },
+  { value: "7", label: "7d" },
+  { value: "30", label: "30d" },
+  { value: "90", label: "90d" },
+  { value: "all", label: "All" },
 ] as const;
 
 function pct(rate: number | null): string {
@@ -45,7 +46,20 @@ export default function AnalyticsView({
   useEffect(() => { void load(); }, [load]);
 
   if (loading && !data) {
-    return <section className="panel"><p className="sub"><Spinner /> Loading analytics…</p></section>;
+    return (
+      <div aria-busy="true" aria-label="Loading analytics">
+        <section className="kpiStrip analyticsKpis">
+          {[0, 1, 2, 3].map((i) => (
+            <div className="kpi skeleton" key={i} aria-hidden="true">
+              <span className="sk skLine w40" /><span className="sk skLine w60" /><span className="sk skLine w80" />
+            </div>
+          ))}
+        </section>
+        <section className="panel analyticsPanel skeleton" aria-hidden="true">
+          <span className="sk skLine w40" /><span className="sk skLine w80" /><span className="sk skLine w60" />
+        </section>
+      </div>
+    );
   }
   if (error && !data) {
     return (
@@ -113,7 +127,7 @@ export default function AnalyticsView({
         {loading && <span className="sub"><Spinner /> Updating…</span>}
       </div>
 
-      <section className="kpiStrip" aria-label="Analytics headline">
+      <section className="kpiStrip analyticsKpis" aria-label="Analytics headline">
         {cards.map((c) => (
           <div className={`kpi ${c.tone}`} key={c.label}>
             <span className="kpiLabel">{c.label}</span>
@@ -123,7 +137,10 @@ export default function AnalyticsView({
         ))}
       </section>
 
-      <section className="panel">
+      {data.cohort_size === 0 && (
+        <EmptyState title="No data in this period" body="No applications fall in the selected window yet. Try a longer period, or mark a job applied to start the funnel." />
+      )}
+      <section className="panel analyticsPanel">
         <h2>Conversion funnel</h2>
         {FUNNEL_STAGES.map((stage) => {
           const n = data.by_stage[stage] || 0;
@@ -152,7 +169,7 @@ export default function AnalyticsView({
         </div>
       </section>
 
-      <section className="panel">
+      <section className="panel analyticsPanel">
         <h2>Applications per week</h2>
         <div className="velocityBars" aria-label="Weekly application velocity">
           {data.weekly_velocity.map((week) => (
@@ -167,7 +184,7 @@ export default function AnalyticsView({
         </div>
       </section>
 
-      <section className="panel">
+      <section className="panel analyticsPanel">
         <h2>Work mode</h2>
         {data.work_mode_breakdown.filter((row) => row.count > 0).length === 0
           ? <p className="sub">No applied applications in this window yet.</p>
@@ -192,7 +209,7 @@ export default function AnalyticsView({
         )}
       </section>
 
-      <section className="panel">
+      <section className="panel analyticsPanel">
         <h2>Stale / ghosted</h2>
         {data.stale_applications.length === 0
           ? <p className="sub">Nothing stale. Every applied application has moved recently.</p>

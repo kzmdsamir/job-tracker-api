@@ -1149,3 +1149,61 @@ html[data-theme="dark"] .cardSalaryRow .cardSalary{color:#A5B4FC}
   .list.mobileList .metaLoc{overflow:hidden;text-overflow:ellipsis}
   .list.mobileList .rowActions{flex-shrink:0}
 }
+
+/* Table clipping fix: fixed px columns for values that must never slice,
+   flexible role/next columns absorb the rest; wrap scrolls at laptop widths. */
+.dataTable.jobsTable{min-width:1180px}
+.dataTable.appsTable,.listTable table{min-width:1080px}
+.colLocPx{width:150px}.colSalaryPx{width:148px}.colDeadlinePx{width:140px}
+.colDatePx{width:124px}.colStatusPx{width:152px}.colActionsPx{width:118px}
+.colActionsWidePx{width:248px}
+.dataTable td,.listTable td{overflow:visible}
+.cellNowrap{white-space:nowrap;font-variant-numeric:tabular-nums}
+.deadlineBadge{white-space:nowrap;font-variant-numeric:tabular-nums}
+.dataTable .rowActions,.listTable .rowActions{gap:8px;flex-wrap:nowrap;white-space:nowrap}
+.nextTruncate{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;
+  overflow:hidden;overflow-wrap:anywhere;line-height:1.45}
+.roleCell .listMain b{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+/* Jobs sort grouped with Filter: neutral border, indigo only on focus. */
+.sortPill select{height:36px;min-height:36px;border:1px solid var(--border)}
+.sortPill select:focus-visible{outline:2px solid var(--accent);outline-offset:1px;border-color:var(--accent)}
+@media (max-width:767px){
+  /* 2 tight rows: search, then Filter left / Sort right. */
+  .facetToolbar .toolbarActions{justify-content:space-between}
+  .filterBtn,.sortPill select{height:40px;min-height:40px}
+  .sortPill select{max-width:168px}
+  /* Mobile Applications: quiet NEXT line, no meta clutter. */
+  .appRow .nextCallout{font-size:12.5px;color:var(--muted);display:flex;gap:7px;align-items:baseline}
+  .appRow .nextCallout>span:first-child{font-size:10.5px;font-weight:700;letter-spacing:.05em;
+    text-transform:uppercase;color:var(--accent);flex:none}
+}
+/* Analytics -clean polish: hairlines, tabular numbers, one indigo accent. */
+.analyticsKpis .kpi{height:100%;box-shadow:none}
+.analyticsKpis .kpiValue{font-variant-numeric:tabular-nums}
+.analyticsKpis .kpi.warn{background:var(--surface);border-color:var(--border)}
+.analyticsPanel{box-shadow:none}
+.analyticsPanel h2{font-size:15px;font-weight:650;margin-bottom:12px}
+.analyticsPanel .funnelBar{height:8px;background:var(--surface-2)}
+.analyticsPanel .funnelFill{background:var(--accent);opacity:.82}
+.analyticsPanel .funnelNum{font-variant-numeric:tabular-nums}
+.analyticsPanel .velocityBars{border-bottom:1px solid var(--border);padding-bottom:0}
+.analyticsPanel .velocityBar{background:var(--accent);opacity:.82;max-width:36px}
+.analyticsPanel .velocityNum,.analyticsPanel .velocityLabel{font-variant-numeric:tabular-nums}
+.analyticsPanel .chip{font-variant-numeric:tabular-nums}
+.analyticsPanel.skeleton{display:flex;flex-direction:column;gap:12px}
+@media (prefers-reduced-motion:reduce){.analyticsPanel .funnelFill{transition:none}}
+html[data-theme] .analyticsKpis .kpi.warn{background:var(--surface);border-color:var(--border)}
+@media (max-width:767px){
+  .facetToolbar .toolbarActions{flex:1 1 100%}
+  .appRowHead .pill{flex:none;padding:3px 8px;font-size:11.5px}
+  .appRowHead .listMain{flex:1 1 auto;min-width:0}
+  .appRowHead .listMain b{font-size:14px}
+}
+@media (max-width:767px){.facetToolbar .sortPill{flex:none;margin-left:auto}}
+@media (max-width:767px){.facetToolbar .sortPill select{width:auto}}
+@media (max-width:767px){.facetToolbar .sortPill{width:auto}}
+@media (max-width:767px){
+  .appRow .rowCompany{display:flex;gap:4px;align-items:baseline}
+  .appRow .rowCompanyName{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
+  .appRow .rowDate{flex:none}
+}
