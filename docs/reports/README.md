@@ -5,6 +5,7 @@ Naming: `YYYY-MM-DD-<topic>-report.md`, newest first.
 
 | Date | Report | Result |
 |---|---|---|
+| 2026-12-29 | [Pipeline UX issue #24](2026-12-29-pipeline-ux-issue24-report.md) | Dedicated salary row, Board/List/Filter/Add job toolbar cluster with single Pipeline Add, 150ms anti-flash skeleton, refresh keeps cards, inline error retry, reduced motion; tsc/tests/build pass, desktop+mobile screenshots, PR only not merged |
 | 2026-12-29 | [V4 UX/UI refinement](2026-12-29-v4-ux-ui-refinement-report.md) | Faceted filters + mobile filter sheet, card hierarchy with dedicated salary, Applications/Settings/Analytics polish, nullable industry/job_function; 62 backend tests, 112 overflow checks 0 fails; merged 7af7fc8, production verified, issue #20 |
 | 2026-12-27 | [UI/UX corrective pass](2026-12-27-ui-ux-corrective-report.md) | 312px desktop kanban columns, de-cluttered card metadata, Archived pill toggle, Analytics header selector, 5-item mobile nav incl. Companies; 14 overflow checks 0 fails; branch only |
 | 2026-12-27 | [Pipeline cards + tabbed Settings](2026-12-27-pipeline-cards-settings-tabs-report.md) | Desktop card hierarchy (tag cap, NEXT clamp, locked footer), 4-tab Settings workspace, 156 overflow checks 0 fails; branch only |

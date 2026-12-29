@@ -49,7 +49,6 @@ export default function JobCard({ app, actions, dragging, onDragStart, onDragEnd
           <h3>{job?.title || `Job #${app.job_id}`}</h3>
           <p>{companyName}</p>
         </div>
-        <div className="cardSide">
         <div className="cardMenu">
           <button ref={menuBtnRef} type="button" className="iconBtn small dotsBtn" aria-label={`Actions for ${job?.title || "job"}`} aria-haspopup="menu" aria-expanded={menu} onClick={() => setMenu(!menu)}>
             <Icon d={icons.dots} />
@@ -62,9 +61,16 @@ export default function JobCard({ app, actions, dragging, onDragStart, onDragEnd
               <button type="button" role="menuitem" className="menuItem dangerItem" onClick={() => { setMenu(false); actions.onDelete(app); }}><Icon d={icons.trash} size={14} />Delete</button>
           </PortalMenu>
         </div>
-        {salary && <span className="cardSalary mono" title={`Salary ${salary}`}>{salary}</span>}
-        </div>
       </div>
+
+      {/* Dedicated salary row (issue #24): full width under the title, so a
+          long title and the salary can never collide or squeeze each other. */}
+      {salary && (
+        <div className="cardSalaryRow">
+          <span className="cardSalaryLabel">Salary</span>
+          <span className="cardSalary mono" title={`Salary ${salary}`}>{salary}</span>
+        </div>
+      )}
 
       {(job?.location || workMode || tech.length > 0) && (
         <div className="cardMeta">
@@ -72,8 +78,9 @@ export default function JobCard({ app, actions, dragging, onDragStart, onDragEnd
             <span className="metaLoc" title={job.location}><Icon d={icons.pin} size={11} />{job.location}</span>
           )}
           {workMode && <span className="metaMode">{workMode}</span>}
+          {/* Tags capped at 2 + "+N" so metadata stays one calm row. */}
           {tech.slice(0, 2).map((t) => <span className="chip tech" key={t} title={t}>{t}</span>)}
-          {tech.length > 2 && <span className="chip tech" title={tech.join(", ")}>+{tech.length - 2}</span>}
+          {tech.length > 2 && <span className="chip tech chipMore" title={tech.join(", ")} aria-label={`${tech.length - 2} more tags: ${tech.slice(2).join(", ")}`}>+{tech.length - 2}</span>}
         </div>
       )}
 

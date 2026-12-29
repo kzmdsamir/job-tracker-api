@@ -44,6 +44,8 @@ export default function Home() {
   const [legacySynced, setLegacySynced] = useState(true);
   const [syncingLegacy, setSyncingLegacy] = useState(false);
   const [loading, setLoading] = useState(false);
+  const [loadError, setLoadError] = useState("");
+  const [skeletonVisible, setSkeletonVisible] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   const [view, setView] = useState<View>("pipeline");
@@ -98,7 +100,7 @@ export default function Home() {
 
   const load = useCallback(async (activeToken = token) => {
     if (!activeToken) return;
-    setLoading(true);
+    setLoading(true); setLoadError("");
     try {
       const [me, s, c, j, a] = await Promise.all([
         api<User>("/auth/me", activeToken),
@@ -111,9 +113,21 @@ export default function Home() {
     } catch (e) {
       const msg = e instanceof Error ? e.message : "Could not load dashboard";
       if (e instanceof ApiError && e.status === 401) { /* session-expired listener clears token + redirects to login */ }
-      else toast(msg, "error");
+      /* Issue #24: inline error with Retry (cards stay put on refresh)
+         instead of a toast that disappears with no way back. */
+      else setLoadError(msg);
     } finally { setLoading(false); }
-  }, [token, toast]);
+  }, [token]);
+
+  /* Issue #24 anti-flash: only show the skeleton if the first load is still
+     running after 150ms; fast loads go straight to cards. A refresh with
+     cards already on screen never swaps them for skeletons. */
+  const initialLoading = loading && applications.length === 0;
+  useEffect(() => {
+    if (!initialLoading) { setSkeletonVisible(false); return; }
+    const t = setTimeout(() => setSkeletonVisible(true), 150);
+    return () => clearTimeout(t);
+  }, [initialLoading]);
 
   useEffect(() => { if (token) void load(token); }, [token]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -655,6 +669,14 @@ export default function Home() {
             </button>
           </section>
         )}
+        {loadError && applications.length > 0 && (
+          <section className="loadErrorBar" role="alert">
+            <p><b>Could not refresh.</b> {loadError} Your cards below are unchanged.</p>
+            <button type="button" className="btn quiet" disabled={loading} onClick={() => void load(token)}>
+              <Icon d={icons.refresh} size={14} />{loading ? "Retrying" : "Retry"}
+            </button>
+          </section>
+        )}
         {view === "pipeline" && (
           <>
             <div className="pageHead">
@@ -671,16 +693,21 @@ export default function Home() {
                 </button>
                 <input ref={importRef} type="file" accept="application/json" className="srOnly" aria-label="Import file"
                   onChange={(e) => { const f = e.target.files?.[0]; if (f) void importData(f); e.target.value = ""; }} />
-                <button type="button" className="btn primary" onClick={() => openDrawer(EMPTY_JOB_FORM, null)}>
-                  <Icon d={icons.plus} />Add job
-                </button>
+                {/* Issue #24: no Add job here — the toolbar cluster owns the
+                    single Pipeline "Add job" (mobile keeps the top-bar one). */}
               </div>
             </div>
 
             <KpiStrip applications={applications.filter((a) => !a.archived_at)} />
-            <PipelineToolbar filters={filters} setFilters={setFilters} companies={companies} jobs={jobs} view={boardView} setView={setBoardView} resultCount={filteredApps.length} totalCount={applications.filter((a) => !a.archived_at).length} resultLabel="applications" />
+            <PipelineToolbar filters={filters} setFilters={setFilters} companies={companies} jobs={jobs} view={boardView} setView={setBoardView} resultCount={filteredApps.length} totalCount={applications.filter((a) => !a.archived_at).length} resultLabel="applications" onAddJob={() => openDrawer(EMPTY_JOB_FORM, null)} />
 
-            {loading && applications.length === 0 ? <SkeletonBoard /> : boardView === "board" ? (
+            {loadError && applications.length === 0 && !loading ? (
+              <EmptyState title="Could not load your pipeline" body={loadError}
+                action={<button type="button" className="btn primary" onClick={() => void load(token)}><Icon d={icons.refresh} size={14} />Retry</button>} />
+            ) : initialLoading ? (
+              skeletonVisible ? <SkeletonBoard />
+                : <div className="boardPlaceholder" aria-busy="true"><span className="srOnly" role="status">Loading pipeline</span></div>
+            ) : boardView === "board" ? (
               <>
                 <div className="stageJump" aria-label="Jump to stage">
                   {STATUSES.map((s) => {
@@ -688,13 +715,13 @@ export default function Home() {
                     return (
                       <button key={s} type="button" className={`stageJumpPill ${activeStage === s ? "active" : ""}`}
                         aria-pressed={activeStage === s}
-                        onClick={() => { setActiveStage(s); document.querySelector(`.column[data-status="${s}"]`)?.scrollIntoView({ behavior: "smooth", inline: "start", block: "nearest" }); }}>
+                        onClick={() => { setActiveStage(s); const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches; document.querySelector(`.column[data-status="${s}"]`)?.scrollIntoView({ behavior: reduce ? "auto" : "smooth", inline: "start", block: "nearest" }); }}>
                         <span className={`dot st-${s}`} />{STAGE_LABEL[s]} <span className="mono">{n}</span>
                       </button>
                     );
                   })}
                 </div>
-                <div className="kanban" aria-label="Application board" ref={boardRef}
+                <div className={`kanban ${loading ? "isRefreshing" : ""}`} aria-label="Application board" aria-busy={loading} ref={boardRef}
                   onScroll={() => {
                     const board = boardRef.current; if (!board) return;
                     let best: Status = activeStage; let bestDist = Infinity;

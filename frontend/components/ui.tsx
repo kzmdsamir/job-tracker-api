@@ -155,7 +155,8 @@ export function SkeletonCard() {
   return (
     <div className="jobCard skeleton" aria-hidden="true">
       <div className="skRow"><span className="sk skAvatar" /><span className="sk skLine w60" /></div>
-      <span className="sk skLine w80" /><span className="sk skLine w40" /><span className="sk skPill" />
+      <span className="sk skLine w40" />
+      <span className="sk skLine w80" /><span className="sk skPill" />
     </div>
   );
 }
