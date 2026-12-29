@@ -238,8 +238,14 @@ export default function PipelineToolbar({
           : <kbd className="kbd" aria-hidden="true">/</kbd>}
       </div>
 
-      {/* Issue #26: one unified Filter control. Desktop opens a popover with
-          every facet; mobile opens the same content as a bottom sheet. */}
+      {showShowingInChips && activeCount > 0 && resultCount != null && totalCount != null && (
+        <span className="showingCount toolbarShowing">Showing <span className="mono">{resultCount}</span> of <span className="mono">{totalCount}</span> {resultLabel}</span>
+      )}
+
+      {/* Issue #26: Filter + Board/List + Add job form one action group
+          pinned to the toolbar's far right; search stays on the left.
+          Desktop Filter opens a popover; mobile opens a bottom sheet. */}
+      <div className="toolbarActions">
       <div className="filterWrap">
         <button ref={filterBtnRef} type="button"
           className={`btn quiet filterBtn ${activeCount ? "active" : ""}`}
@@ -282,10 +288,7 @@ export default function PipelineToolbar({
           )}
         </div>
       )}
-
-      {showShowingInChips && activeCount > 0 && resultCount != null && totalCount != null && (
-        <span className="showingCount toolbarShowing">Showing <span className="mono">{resultCount}</span> of <span className="mono">{totalCount}</span> {resultLabel}</span>
-      )}
+      </div>
 
       {filterOpen && (
         <div className="sheetScrim" onClick={closeFilter}>

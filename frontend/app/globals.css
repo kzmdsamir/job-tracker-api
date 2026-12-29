@@ -962,6 +962,8 @@ button.staleRow:hover{background:var(--surface-2)}
 .facetToolbar{flex-wrap:nowrap}
 .facetToolbar .searchBox{flex:1 1 180px;max-width:460px;min-width:0}
 .facetToolbar .searchBox input{min-height:36px;height:36px}
+/* Filter + Board/List + Add job pinned to the far right of the row. */
+.toolbarActions{display:flex;align-items:center;gap:8px;margin-left:auto;flex:none}
 .filterWrap{position:relative;flex:none}
 .filterBtn{min-height:36px;height:36px;padding:0 12px;font-size:13px;gap:6px}
 .filterBtn.active{border-color:var(--accent);color:var(--accent);background:var(--accent-soft)}
@@ -989,6 +991,8 @@ button.staleRow:hover{background:var(--surface-2)}
   .facetToolbar .searchBox input{min-height:44px;height:44px}
   .filterBtn{min-height:44px;height:44px}
   .filterPopover{display:none}
+  /* Mobile: actions span the row — Filter left, toggle right. */
+  .toolbarActions{margin-left:0;width:100%}
   .toolbarCluster{margin-left:auto}
   .toolbarCluster .iconToggle{height:44px}
   .toolbarCluster .iconToggle button{min-width:44px;min-height:38px;height:38px}

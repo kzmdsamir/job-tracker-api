@@ -43,6 +43,18 @@ no version bump, no release.
   `issue26-mobile-390-dark.png`, `issue26-filter-popover-dark.png`,
   `issue26-mobile-filter-sheet.png` in this folder.
 
+## Follow-up: action group pinned far right
+
+Owner review: Filter + Board/List + Add job sat mid-row next to the
+460px-capped search, leaving dead space on the right. They now form one
+`.toolbarActions` group with `margin-left:auto`, pinned to the toolbar's
+far right (search left; "Showing x of y" sits between). Verified with the
+same mocked Playwright run: at 1440px Add job's right edge is 1412px (the
+content edge), 1280px → 1252px, tablet 768 one row, all y=208/h=36 on
+desktop; mobile 390 keeps Filter left and the toggle right on their own
+44px row. Popover, Escape focus-restore, and mobile sheet unchanged.
+`npx tsc --noEmit`, `npm test`, `npm run build` pass.
+
 ## Limitations
 
 - Screenshots use mocked sample data, not production data.
